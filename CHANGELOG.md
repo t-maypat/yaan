@@ -13,6 +13,7 @@ A review of the whole project in December listed 31 findings. These are the fixe
 - Someone taken out of `people.yaml` kept their access until their token expired, up to 90 days. They lose it at once.
 - An issue first reported in a private channel showed that report's words to people who couldn't read it, and the evidence graph under an answer wasn't filtered. Both are.
 - Slack guests and people from other companies were answered like staff. A channel they can read is answered from its own messages only, and their direct messages aren't answered.
+- `yaan erase` of someone who had written nothing stopped with an error before their sign-in tokens were revoked. Tokens go first now.
 - Org mode refuses to start with sign-in off (`YAAN_AUTH=none`).
 - `permissions.yaml` wasn't in the Docker image, so the demo's private channels were open there.
 

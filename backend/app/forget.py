@@ -146,8 +146,10 @@ def forget(
     graph = live.demo_graph(graph)
     now_ms = now_ms or int(time.time() * 1000)
     ids = sorted(set(ids))
-    if not ids:
-        return {"graph": graph, "asked": 0}
+    if not ids:  # the same receipt, all zeros: erase_person adds to one for whoever wrote nothing
+        counts = ("asked", "artifacts", "events_closed", "alerts_scrubbed", "actions_scrubbed")
+        zeros = dict.fromkeys([*counts, "decisions_changed", "vectors_dropped"], 0)
+        return {"graph": graph, **zeros, "products_refolded": [], "llm_cache": "untouched"}
     if remember:  # first: a run stopped halfway is finished by the next restore too
         for chunk in batches(ids, 1000):
             note(graph, now_ms, ids=chunk, reason=reason)
@@ -212,6 +214,7 @@ def erase_person(
             f"{listed[person]['name']} is listed in {org.PEOPLE_FILE.name}: remove the entry "
             "first, or Yaan registers them again from it"
         )
+    revoked = auth.revoke(person)  # first: whatever happens below, they can't sign in any more
     name = _name(person, graph)
     authored = [r["id"] for r in _read_all("person_authored", [person], graph, key="id")]
     mentioned = [
@@ -252,7 +255,7 @@ def erase_person(
         "alerts_renamed": alerts,
         "actions_renamed": actions,
         "decisions_changed": receipt["decisions_changed"] + changed,
-        "tokens_revoked": auth.revoke(person),
+        "tokens_revoked": revoked,
         "named_in": by_name,  # plain-text mentions of the name: for a human to review
         "llm_cache": clear_llm_cache(),
         "audit_lines_removed": audit.scrub(graph, person),  # what they were shown (22.5)
