@@ -39,7 +39,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import __version__, audit, auth, db, mcp_server, obs
+from app import __version__, audit, auth, db, limits, mcp_server, obs
 from app.config import REPO_ROOT, get_settings
 from app.limits import RateLimiter, person_limits
 
@@ -81,6 +81,7 @@ ask_person_limiter, ask_person_daily_limiter = person_limits()
 # D081: guards for a public deployment, where an agent swarm can come from many IPs at once.
 ask_global_limiter = RateLimiter(_s.yaan_ask_global_per_minute)  # one key for everyone
 ask_slots = threading.BoundedSemaphore(_s.yaan_ask_concurrency)
+limits.share(ask_slots, ask_global_limiter)  # the /mcp endpoint's `ask` takes the same slots
 request_limiter = RateLimiter(_s.yaan_requests_per_ip_per_minute)
 person_request_limiter = RateLimiter(_s.yaan_requests_per_person_per_minute)
 # The routes that read or write the graph (D100). /ingest/artifact has its own secret; /health

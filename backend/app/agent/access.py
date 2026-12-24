@@ -75,6 +75,9 @@ class Policy:
 
 @lru_cache
 def policy() -> Policy:
+    if not POLICY.is_file() and not org.active():
+        # the demo's private channels would silently be open to every viewer (D153)
+        raise FileNotFoundError(f"{POLICY.name} is missing: it says who may read what in the demo")
     raw = yaml.safe_load(POLICY.read_text(encoding="utf-8")) if POLICY.is_file() else {}
     return Policy(tuple(raw.get("private_channels") or ()), raw.get("meetings") or "attendees")
 

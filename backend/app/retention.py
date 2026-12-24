@@ -99,7 +99,7 @@ def run(graph: str, now_ms: int | None = None, apply: bool = True) -> dict[str, 
     report["forgotten"] = {}
     for source, ids in found.items():
         why = f"retention: {source} keeps {rules[source]:g} days"
-        receipt = forget.forget(ids, graph, reason=why, now_ms=now_ms)
+        receipt = forget.forget(ids, graph, reason=why, now_ms=now_ms, remember=False)
         report["forgotten"][source] = receipt["artifacts"]
     report["audit_months_deleted"] = audit.prune(graph, now=now_ms / 1000)
     return report

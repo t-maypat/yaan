@@ -30,6 +30,10 @@ from app.agent.prompts import repair_message, system_prompt, user_message
 MAX_TOOL_CALLS = 8
 MAX_TURNS = 12
 MAX_RESULT_CHARS = 60_000  # one tool result; product lists stay well under it
+# All of one answer's tool results together (D153): eight long ones filled the model's context and
+# the answer failed. At 2.5 characters a token, dense with ids, this is ~144k of its 200k tokens;
+# the longest prompt of the evaluation was 78k.
+MAX_ANSWER_CHARS = 360_000
 ARTIFACT_ID = re.compile(r"^(msg|mtg|chat|doc|pr|url):")
 TEXT_KEYS = ("text", "snippet", "title", "description", "url")
 
@@ -198,8 +202,11 @@ def run_tools(
         entry: dict[str, Any] = {"tool": use["name"], "input": use["input"]}
         on_event("tool_call", {"tool": use["name"], "input": use["input"]})
         started = time.perf_counter()
+        room = MAX_ANSWER_CHARS - state["chars"]
         if state["calls"] >= MAX_TOOL_CALLS:
             content, error = "Tool budget used up: answer now with the evidence you have.", True
+        elif room < 2_000:
+            content, error = "You have read all you can hold: answer now with that.", True
         elif use["name"] == "graph_query" and state["graph_query_errors"] >= GRAPH_QUERY_ATTEMPTS:
             content, error = "graph_query failed 3 times: answer with the other tools.", True
         else:
@@ -222,14 +229,15 @@ def run_tools(
                 if "cypher_run" in out:  # graph_query: the generated statement, as run
                     entry["cypher_text"] = out["cypher_run"]
                 content, error = json.dumps(fence(out), ensure_ascii=False, default=str), False
-                if len(content) > MAX_RESULT_CHARS:
-                    content = content[:MAX_RESULT_CHARS] + " … [result cut: narrow the request]"
+                if len(content) > (most := min(MAX_RESULT_CHARS, room)):
+                    content = content[:most] + " … [result cut: narrow the request]"
             except (ToolError, db.QueryError) as e:  # shown to the model and kept in the trace
                 content, error = f"Error: {e}", True
                 entry["error"] = str(e)
                 if use["name"] == "graph_query":
                     state["graph_query_errors"] += 1
         entry["ms"] = round((time.perf_counter() - started) * 1000, 1)
+        state["chars"] += len(content)
         state["trace"].append(entry)
         on_event("tool_result", {**entry, "chars": len(content)})
         results.append(
@@ -300,6 +308,7 @@ def answer(
         scope = replace(scope, reach=scoped.reach(), allowed=scoped.allowed)
     state: dict[str, Any] = {
         "calls": 0,
+        "chars": 0,
         "seen": set(),
         "texts": {},
         "urls": {},

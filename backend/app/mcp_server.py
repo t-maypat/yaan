@@ -23,7 +23,7 @@ from mcp.server.lowlevel import Server
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.server.transport_security import TransportSecuritySettings
 
-from app import __version__, audit, db, llm
+from app import __version__, audit, db, limits, llm
 from app.agent import loop, tools
 from app.config import get_settings
 from app.limits import RateLimiter, person_limits
@@ -150,14 +150,18 @@ def ask(args: dict[str, Any], graph_name: str, principal: str | None = None) -> 
             raise loop.ToolError(f"you have asked {ask_person_daily_limiter.per_minute} today")
     elif not ask_limiter.allow():
         raise loop.ToolError(f"at most {ASK_PER_MINUTE} questions a minute: try again shortly")
-    out = loop.answer(
-        question,
-        product,
-        graph=graph_name,
-        as_of_ms=as_of_ms,
-        viewer_id=viewer,
-        payer=principal,
-    )
+    try:
+        with limits.answering():
+            out = loop.answer(
+                question,
+                product,
+                graph=graph_name,
+                as_of_ms=as_of_ms,
+                viewer_id=viewer,
+                payer=principal,
+            )
+    except limits.Busy as e:
+        raise loop.ToolError(str(e)) from e
     audit.safely(lambda: audit.answered(graph_name, out, principal, "mcp"))
     return {
         "answer_markdown": out["answer_markdown"],

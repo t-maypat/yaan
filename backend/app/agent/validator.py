@@ -130,6 +130,22 @@ def needs_citation(unit: str) -> bool:
     return bool(re.search(r"\w", text))
 
 
+def stands_alone(unit: str, lines: list[str], i: int, valid: set[int]) -> bool:
+    """A heading or a list intro ("Two bugs came back:") with nothing cited under it. It needs
+    no citation of its own because what follows carries one; when nothing does, it is a
+    statement like any other, and it was the one way to say something with no quote (D153). None
+    of the 170 intros in the development runs' raw answers stands alone."""
+    text = BULLET.sub("", MARKER.sub("", unit)).strip()
+    if not re.search(r"\w", text) or {int(m) for m in MARKER.findall(unit)} & valid:
+        return False
+    for line in lines[i + 1 :]:
+        if {int(m) for m in MARKER.findall(line)} & valid:
+            return False
+        if line.lstrip().startswith("#"):
+            return True
+    return True
+
+
 def check(
     answer: dict[str, Any],
     seen: set[str],
@@ -178,6 +194,9 @@ def check(
                 missing = ", ".join(f"[{n}]" for n in sorted(markers - numbers))
                 report.problems.append(f"{missing} has no entry in citations: {unit[:120]!r}")
             if not needs_citation(unit):
+                if stands_alone(unit, lines, i, valid):
+                    report.uncited.append(unit)
+                    report.problems.append(f"nothing cited stands under: {unit[:160]!r}")
                 continue
             if not markers & valid:
                 if not cited_children(lines, i, valid):
@@ -349,9 +368,11 @@ def clean(answer: dict[str, Any], report: Report) -> tuple[dict[str, Any], list[
         backed = cited_children(lines, i, valid)
         for unit in units(line):
             markers = {int(m) for m in MARKER.findall(unit)}
-            if needs_citation(unit) and (
-                (not markers & valid and not backed) or unit in report.unsupported
-            ):
+            if needs_citation(unit):
+                drop = (not markers & valid and not backed) or unit in report.unsupported
+            else:
+                drop = unit in report.uncited
+            if drop:
                 dropped.append(unit)
                 continue
             kept.append(MARKER.sub(lambda m: m.group(0) if int(m.group(1)) in valid else "", unit))

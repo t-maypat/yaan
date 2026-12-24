@@ -24,8 +24,10 @@ can't quietly escape erasure.
 """
 
 import hashlib
+import json
 import time
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
 
 from app import audit, db, filestate, org
@@ -84,15 +86,61 @@ def batches(rows: list[Any], size: int = BATCH) -> Iterable[list[Any]]:
         yield rows[lo : lo + size]
 
 
+# --- the ledger (D153) ----------------------------------------------------------------------------
+# A backup made before something was forgotten still holds it, and restoring one brought it all
+# back: the message a customer had deleted, the person who asked to be erased. What was forgotten
+# is also kept here, outside the graph and outside every backup, as ids and hashes only, and
+# `yaan restore` forgets it again.
+def ledger(graph: str) -> Path:
+    return get_settings().data_dir / "forgotten" / f"{graph}.jsonl"
+
+
+def note(graph: str, now_ms: int, **what: Any) -> None:
+    path = ledger(graph)
+    with filestate.locked(path), path.open("a", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps({"at_ms": now_ms, **what}) + "\n")
+
+
+def replay(graph: str) -> dict[str, Any]:
+    """After a restore: forget again whatever the ledger names and the restored graph still has.
+    A person people.yaml lists can't be erased (their entry would bring them back): said."""
+    path = ledger(graph)
+    if not path.is_file():
+        return {}
+    rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+    ids = {i for r in rows for i in r.get("ids", [])}
+    left = sorted(ids - forgotten(ids, graph))
+    out: dict[str, Any] = {"items": len(left), "people": 0}
+    if left:
+        forget(left, graph, reason="forgotten before a restore", remember=False)
+    hashes = {r["person"] for r in rows if "person" in r}
+    if hashes:
+        people = db.run_all("fold_people", {}, cap=READ_CAP, graph=graph, timeout_ms=30_000)
+        for person in sorted(p["id"] for p in people if suppression_hash(p["id"]) in hashes):
+            try:
+                erase_person(person, graph, remember=False)
+                out["people"] += 1
+            except org.OrgError as e:
+                out.setdefault("not_erased", []).append(str(e))
+    return out
+
+
+def older_backups(graph: str) -> list[str]:
+    """The backups in the default folder: made before now, so they still hold the words."""
+    return sorted(p.name for p in (get_settings().data_dir / "backups").glob(f"{graph}-*.tar.gz"))
+
+
 def forget(
     ids: Iterable[str],
     graph: str | None = None,
     reason: str = "deleted",
     now_ms: int | None = None,
+    remember: bool = True,
 ) -> dict[str, Any]:
     """Remove every copy of these items' words (the module docstring says where they are).
     Idempotent: an id already forgotten, or never ingested, gets a tombstone and nothing else.
-    Returns counts, never content."""
+    Returns counts, never content, and the backups that still hold the words. `remember`: in
+    the ledger, for a restore (not for what the retention would forget again by itself)."""
     from app.sentinel import live
 
     graph = live.demo_graph(graph)
@@ -100,6 +148,9 @@ def forget(
     ids = sorted(set(ids))
     if not ids:
         return {"graph": graph, "asked": 0}
+    if remember:  # first: a run stopped halfway is finished by the next restore too
+        for chunk in batches(ids, 1000):
+            note(graph, now_ms, ids=chunk, reason=reason)
     targets = _read_all("forget_targets", ids, graph)
     texts = [r["text"] for r in _read_all("forget_chunk_texts", ids, graph) if r["text"]]
     kinds = {r["id"]: r["kind"] for r in targets}
@@ -143,10 +194,12 @@ def forget(
         "decisions_changed": refolded,
         "vectors_dropped": forget_vectors(texts),
         "llm_cache": clear_llm_cache(),
-    }
+    } | ({"backups_still_holding_it": kept} if (kept := older_backups(graph)) else {})
 
 
-def erase_person(person: str, graph: str | None = None, now_ms: int | None = None) -> dict:
+def erase_person(
+    person: str, graph: str | None = None, now_ms: int | None = None, remember: bool = True
+) -> dict:
     """GDPR erasure of one person (an eid_ id) from Yaan: see the module docstring."""
     from app import auth
     from app.sentinel import live
@@ -166,7 +219,9 @@ def erase_person(person: str, graph: str | None = None, now_ms: int | None = Non
         for r in _read_all("person_mentions", [person], graph, key="id")
         if r["id"] not in set(authored)
     ]
-    receipt = forget(authored, graph, reason="erasure", now_ms=now_ms)
+    if remember:
+        note(graph, now_ms, person=suppression_hash(person))
+    receipt = forget(authored, graph, reason="erasure", now_ms=now_ms, remember=remember)
     mention = f"@{person}"
     swap = {"mention": mention, "placeholder": PLACEHOLDER, "id": person}
     products: set[str] = set()

@@ -46,6 +46,22 @@ def test_headings_and_list_intros_need_no_citation():
     assert validator.check(a, SEEN, TEXTS).ok
 
 
+def test_an_intro_with_nothing_cited_under_it_is_a_statement():
+    """D153: a line ending in ':' or starting with '#' needed no citation wherever it stood, so
+    a claim could be made with no quote by writing it as a heading."""
+    alone = answer(
+        "PR 26 was reverted [1].\n\n## PR 26 also broke the login\nIn short:",
+        [(1, "msg:1", "revert PR 26")],
+    )
+    report = validator.check(alone, SEEN, TEXTS)
+    assert report.uncited == ["## PR 26 also broke the login", "In short:"]
+    cleaned, dropped = validator.clean(alone, report)
+    assert cleaned["answer_markdown"] == "PR 26 was reverted [1]." and len(dropped) == 2
+    failed = answer("The reverted PRs are:\n- pull/99 [1]", [(1, "msg:9", "pull/99")])
+    report = validator.check(failed, SEEN, TEXTS)  # what stood under it didn't hold
+    assert validator.clean(failed, report)[0]["abstain"]
+
+
 def test_a_marker_after_the_full_stop_still_counts():
     a = answer("PR 26 was reverted. [1]", [(1, "msg:1", "revert PR 26")])
     assert validator.check(a, SEEN, TEXTS).ok

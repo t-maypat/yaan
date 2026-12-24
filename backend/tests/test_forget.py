@@ -144,6 +144,23 @@ def test_forgetting_a_message_removes_its_words_and_rebuilds_without_it(story):
     assert forget.blocked([back], g) == {back.id: forget.blocked([back], g)[back.id]}
 
 
+def test_a_restore_does_not_bring_back_what_was_forgotten_since(story, tmp_path):
+    """D153: a backup made before still holds the words. Restoring it brought the deleted
+    message and the erased person back, and nothing said so."""
+    from app import backup
+
+    g, sam = story["graph"], story["sam"]
+    report, fix, back = story["msgs"]
+    out = tmp_path / "before.tar.gz"
+    backup.backup(g, out)
+    forget.forget([back.id], g, reason="deleted in slack")
+    forget.erase_person(sam, g)
+    got = backup.restore(out, force=True)
+    assert got["forgotten_again"] == {"items": 2, "people": 1}
+    assert live.present_ids(g, [report.id, fix.id, back.id]) == {fix.id}
+    assert rows(g, "MATCH (p:Person {id: $id}) RETURN p.id AS id LIMIT 1", id=sam) == []
+
+
 def test_erasing_a_person_takes_them_and_their_words_out(story):
     g, sam, priya = story["graph"], story["sam"], story["priya"]
     report, fix, back = story["msgs"]
