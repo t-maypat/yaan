@@ -159,7 +159,14 @@ class World:
         self.connector = JiraConnector("", "", "", "OPS", "yaan_org", maps=maps, client=client)
         monkeypatch.setattr(time, "time", lambda: self.jira.now)
         monkeypatch.setattr(live, "ingest_batch", self.ingest)
-        monkeypatch.setattr(live, "present_ids", lambda graph, ids: set(ids) & set(self.events))
+        self.versions: dict[str, int] = {}  # what the graph says is in, and at which version
+        monkeypatch.setattr(
+            live,
+            "versions",
+            lambda graph, ids: {i: self.versions[i] for i in ids if i in self.versions},
+        )
+        monkeypatch.setattr(live, "mark_versions", lambda found, graph: self.versions.update(found))
+        monkeypatch.setattr(runner, "remember_cursor", lambda c, mine, graph: None)
         monkeypatch.setattr(forget, "blocked", lambda artifacts, graph: {})
         monkeypatch.setattr(runner, "prepare", lambda graph, connectors=None: {})
         monkeypatch.setattr(runner, "deliver", lambda connectors, graph: ([], []))
@@ -335,6 +342,23 @@ def test_an_unchanged_ticket_costs_no_more_calls(world):
     world.jira.calls.clear()
     world.rounds(30 * 60)
     assert world.jira.calls == {"jql": 60}
+
+
+def test_a_new_comment_on_an_old_ticket_does_not_bring_the_old_ones_back(world):
+    """D150: a version was forgotten a day after the cursor passed it, so the old comments a
+    ticket's window returned were written (and read by the model) again every round."""
+    world.jira.file("OPS-1", "Slow dashboard", assignee="A1")
+    for n in range(20):
+        world.wait(0.1)
+        world.jira.comment("OPS-1", "A1", f"note {n}")
+    world.rounds()
+    world.wait(24 * 7)
+    world.rounds()
+    world.writes.clear()
+    world.jira.comment("OPS-1", "B1", "any news?")
+    world.rounds(90 * 60)
+    ticket, comment = "msg:jira-OPS-1-created", "msg:jira-OPS-1-comment-c20"
+    assert world.writes == {ticket: 1, comment: 1}  # the ticket changed too: its last update
 
 
 # --- pull requests ---------------------------------------------------------------------------

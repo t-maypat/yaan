@@ -294,7 +294,8 @@ def test_every_response_carries_the_security_headers(signed):
 
 def test_approvals_are_rate_limited_per_person_not_per_address(signed, monkeypatch):
     monkeypatch.setattr(approve, "respond", lambda *a, **k: {"status": "approved"})
-    monkeypatch.setattr(main, "demo_limiter", main.RateLimiter(1))
+    assert main.person_write_limiter.per_minute > 10 * main.DEMO_PER_MINUTE - 1  # an Inbox's worth
+    monkeypatch.setattr(main, "person_write_limiter", main.RateLimiter(1))
     ken = TestClient(main.app, headers={"Authorization": f"Bearer {auth.issue('eid_0000beef')}"})
     priya_id = org.roster()
     priya = next(e for e, p in priya_id.items() if p["name"] == "Priya Shah")

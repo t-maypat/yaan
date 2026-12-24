@@ -37,7 +37,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from app import db, forget, llm, org
+from app import db, forget, llm, obs, org
 from app.config import get_settings
 from app.ingest import chunk_embed, extract, fold, linker, structural
 from app.ingest import events as event_store
@@ -162,6 +162,8 @@ def ingest_batch(
             return _prepare(a, graph, events, replace, artifacts[:n])
         except Exception as e:  # this item only
             return e
+        finally:
+            obs.progress(f"reading {a.kind} {n + 1} of {len(items)}")
 
     if workers > 1 and len(items) > 1:
         with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -625,12 +627,27 @@ def _load_base(version: tuple) -> tuple[list[dict[str, Any]], dict[str, list[Art
     return events, arts
 
 
+def versions(graph: str, ids: list[str]) -> dict[str, int | None]:
+    """Which of `ids` are artifacts in `graph`, each with the source's version it holds: None
+    when that isn't known (it came in another way, or its last read was never finished)."""
+    out: dict[str, int | None] = {}
+    for lo in range(0, len(ids), 5000):  # a first read of a big tool names tens of thousands
+        some = ids[lo : lo + 5000]
+        rows = db.run("artifacts_present", {"ids": some, "limit": len(some)}, graph=graph).rows
+        out |= {r["id"]: r["version"] for r in rows}
+    return out
+
+
+def mark_versions(found: dict[str, int], graph: str) -> None:
+    """These items are in, whole, at these versions of their source (D150)."""
+    rows = [{"id": i, "version": v} for i, v in found.items()]
+    if rows:
+        db.run("mark_versions", {"rows": rows}, graph=graph, readonly=False)
+
+
 def present_ids(graph: str, ids: list[str]) -> set[str]:
     """Which of `ids` are artifacts in `graph`: the graph says, not a log file (D101)."""
-    if not ids:
-        return set()
-    rows = db.run("artifacts_present", {"ids": ids, "limit": len(ids)}, graph=graph).rows
-    return {r["id"] for r in rows}
+    return set(versions(graph, ids))
 
 
 def _read(graph: str, name: str) -> list[dict[str, Any]]:

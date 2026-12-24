@@ -315,7 +315,9 @@ def test_an_org_sync_prepares_the_graph_and_takes_unlabeled_items(org_mode, monk
     prepared, ingested = [], []
     monkeypatch.setattr(runner, "prepare", lambda graph, connectors=None: prepared.append(graph))
     monkeypatch.setattr(runner, "deliver", lambda connectors, graph: ([], []))
-    monkeypatch.setattr(live, "present_ids", lambda graph, ids: set())
+    monkeypatch.setattr(live, "versions", lambda graph, ids: {})
+    monkeypatch.setattr(live, "mark_versions", lambda found, graph: None)
+    monkeypatch.setattr(runner, "remember_cursor", lambda c, mine, graph: None)
     monkeypatch.setattr(forget, "blocked", lambda artifacts, graph: {})
     monkeypatch.setattr(live, "derive_if_due", lambda graph: None)
     monkeypatch.setattr(live, "algorithms_if_due", lambda graph: None)

@@ -82,7 +82,10 @@ def art(n: int, ts: int) -> Artifact:
 @pytest.fixture
 def offline(tmp_path, monkeypatch, org_mode):
     monkeypatch.setattr(live, "live_dir", lambda graph: tmp_path / graph)
-    monkeypatch.setattr(live, "present_ids", lambda graph, ids: set())
+    monkeypatch.setattr(live, "versions", lambda graph, ids: {})
+    monkeypatch.setattr(live, "mark_versions", lambda found, graph: None)
+    monkeypatch.setattr(runner, "remember_cursor", lambda c, mine, graph: None)
+    monkeypatch.setattr(runner, "rewind", lambda c, mine, graph: None)
     monkeypatch.setattr(forget, "blocked", lambda artifacts, graph: {})
     monkeypatch.setattr(runner, "prepare", lambda graph, connectors: {})
     monkeypatch.setattr(runner, "deliver", lambda connectors, graph: ([], []))

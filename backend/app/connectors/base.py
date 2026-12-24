@@ -28,7 +28,7 @@ from typing import Any, Protocol
 
 import yaml
 
-from app import org
+from app import obs, org
 from app.config import REPO_ROOT
 from app.ingest.normalize import Artifact
 
@@ -95,6 +95,7 @@ class Kept:
         hit = self._have.get(key)
         if hit is None or hit[0] != version:
             hit = self._have[key] = (version, fetch())
+            obs.progress(f"fetching: {len(self._now) + 1} so far")
         self._now[key] = hit
         return hit[1]
 

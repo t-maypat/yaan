@@ -8,7 +8,7 @@ import threading
 import pytest
 from fastapi.testclient import TestClient
 
-from app import main
+from app import db, main
 from app.agent import loop
 from app.config import Settings
 from app.sentinel import approve, blast_radius, engine, live
@@ -291,6 +291,33 @@ def test_approve_and_dismiss_go_to_the_demo_graph_and_errors_are_409(monkeypatch
     many = {**body, "edits": {f"act:{i}": "ok" for i in range(51)}}
     assert client.post("/alerts/approve", json=many).status_code == 422
     assert len(calls) == 3  # neither reached the Sentinel
+
+
+def test_a_graph_being_written_to_is_a_wait_not_an_error(monkeypatch):
+    """D150: the worker may hold the graph's lock through a big round. An approval, or a
+    replay of dead letters, then says to try again (it was a 500, and the replay took the lock
+    twice: it waited for itself, and could never work)."""
+    from app.connectors import runner
+
+    def busy(*a, **k):
+        raise db.LockBusy("graph 'g': the derived lock stayed taken for 60 s")
+
+    monkeypatch.setattr(approve, "respond", busy)
+    monkeypatch.setattr(main, "demo_limiter", main.RateLimiter(10))
+    client = TestClient(main.app)
+    r = client.post("/alerts/approve", json={"alert_id": "a", "person_id": "eid_a1"})
+    assert (r.status_code, r.headers["retry-after"]) == (503, "10") and "try again" in r.text
+    monkeypatch.setattr(runner, "retry", busy)
+    assert client.post("/admin/dead/retry", json={"id": None}).status_code == 503
+    asked = []
+
+    def replay(graph, dead_id=None, limit=200):  # it takes the lock itself, once
+        asked.append((dead_id, limit))
+        return {"ingested": [], "failed": []}
+
+    monkeypatch.setattr(runner, "retry", replay)
+    assert client.post("/admin/dead/retry", json={"id": "dead:slack:1"}).status_code == 200
+    assert asked == [("dead:slack:1", main.RETRY_AT_ONCE)]
 
 
 def test_demo_writes_refuse_the_main_graph(monkeypatch):

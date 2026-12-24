@@ -240,6 +240,8 @@ def close_session(response: Response) -> dict:
 
 DEMO_PER_MINUTE = 6  # per IP: injections, resets, approvals and dismissals
 demo_limiter = RateLimiter(DEMO_PER_MINUTE)
+# a signed-in person working through their Inbox isn't a visitor resetting a public demo (D150)
+person_write_limiter = RateLimiter(60)
 demo_lock = threading.Lock()  # one demo write at a time: a fold rebuild must not interleave
 INJECT_DIR = REPO_ROOT / "exports" / "inject"
 
@@ -310,8 +312,10 @@ def demo_write(request: Request, work):
     from app.sentinel import approve, live
 
     # per person when signed in (a team behind one proxy shares an address, D111), else per IP
-    if not demo_limiter.allow(principal(request) or client_ip(request)):
-        raise HTTPException(429, f"at most {DEMO_PER_MINUTE} demo actions per minute")
+    who = principal(request)
+    limit = person_write_limiter if who else demo_limiter
+    if not limit.allow(who or client_ip(request)):
+        raise HTTPException(429, f"at most {limit.per_minute} actions per minute")
     try:
         target = live.demo_graph(graph())
         with demo_lock:
@@ -320,6 +324,9 @@ def demo_write(request: Request, work):
             return out
     except (live.LiveError, approve.AlertError) as e:
         raise HTTPException(409, str(e)) from e
+    except db.LockBusy as e:  # the worker is writing a big round: not an error, a wait
+        busy = f"the graph is being written to: try again in a moment ({e})"
+        raise HTTPException(503, busy, {"Retry-After": "10"}) from e
 
 
 MAX_MS = 4_102_444_800_000  # 2100-01-01: epoch ms beyond this is a unit mistake
@@ -595,15 +602,17 @@ def admin_audit(
     return {"lines": audit.read(graph(), viewer=person, item=item, limit=limit)}
 
 
+RETRY_AT_ONCE = 50  # dead letters replayed per request; the page says how many are left
+
+
 @app.post("/admin/dead/retry")
 def admin_retry(body: DeadRetry, request: Request) -> dict:
     """Replay dead letters (all, or one) through the live path, as `yaan connectors retry`."""
     from app.connectors import runner
 
     admin_only(request)
-    try:
-        with db.writer_lock(graph()):
-            return runner.retry(graph(), body.id)
+    try:  # it takes the graph's lock itself; a batch a browser can wait for
+        return runner.retry(graph(), body.id, limit=RETRY_AT_ONCE)
     except db.LockBusy as e:
         raise HTTPException(503, f"the graph is busy: {e}", {"Retry-After": "10"}) from e
 

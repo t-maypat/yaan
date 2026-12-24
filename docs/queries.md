@@ -5,7 +5,7 @@ Every query Yaan runs is one parameterized statement in its own file under [`bac
 FalkorDB features these queries rely on: Cypher over a property graph, range indexes on ids, a full-text index (English stemming) and an HNSW vector index on chunks, native `algo.pageRank`, `algo.betweenness`, `algo.labelPropagation` and `shortestPath`, `GRAPH.RO_QUERY` with a read-only ACL user, per-query timeouts, and `GRAPH.COPY` for the resettable demo graph.
 
 <!-- queries -->
-257 queries, one parameterized statement per file in [`backend/queries/`](../backend/queries/), each with a fixture test.
+258 queries, one parameterized statement per file in [`backend/queries/`](../backend/queries/), each with a fixture test.
 
 **Schema (indexes, applied and verified by `yaan schema`)** (1)
 
@@ -36,7 +36,7 @@ FalkorDB features these queries rely on: Cypher over a property graph, range ind
 | [`health_spoke_in.cypher`](../backend/queries/health_spoke_in.cypher) | resolved meeting speakers per resolution method (S10) |
 | [`health_unverified.cypher`](../backend/queries/health_unverified.cypher) | status changes applied though the speaker's authority is unknown (no role or authority in people.yaml), per product: who to list in people.yaml (D117) |
 
-**Writes: ingestion, linking, the fold, derived layers, the Sentinel** (114)
+**Writes: ingestion, linking, the fold, derived layers, the Sentinel** (115)
 
 | Query | Purpose |
 |---|---|
@@ -115,6 +115,7 @@ FalkorDB features these queries rely on: Cypher over a property graph, range ind
 | [`link_works_at.cypher`](../backend/queries/link_works_at.cypher) | (Customer)-[:WORKS_AT]->(Company) |
 | [`mark_action_sent.cypher`](../backend/queries/mark_action_sent.cypher) | record where an approved action was delivered (a URL in the connected tool) and when, so it is sent once |
 | [`mark_job.cypher`](../backend/queries/mark_job.cypher) | a live write made a periodic job due (dirty_ms), or the job ran (done_ms) (D112) |
+| [`mark_versions.cypher`](../backend/queries/mark_versions.cypher) | items taken in whole (graph, events, fold), each at the version its source gave it: the same version is never read again, wherever it comes back from (D150) |
 | [`set_action_status.cypher`](../backend/queries/set_action_status.cypher) | record what happened to each drafted action (approved, skipped, dismissed), with the edited text when the approver changed it |
 | [`set_alert_response.cypher`](../backend/queries/set_alert_response.cypher) | the last step of a response: a 'responding' alert closes as approved or dismissed, with who and when (11.4, D110); matches nothing unless the response was claimed, so a second response is refused |
 | [`set_channel_visibility.cypher`](../backend/queries/set_channel_visibility.cypher) | who may read a channel in org mode: 'public' (everyone signed in) or 'private' (its MEMBER_OF people); from Slack, or declared in connectors.yaml (H1, D109) |
@@ -176,7 +177,7 @@ FalkorDB features these queries rely on: Cypher over a property graph, range ind
 | [`artifact_people.cypher`](../backend/queries/artifact_people.cypher) | author and participant ids of given artifacts (metadata for search results) |
 | [`artifact_people_detail.cypher`](../backend/queries/artifact_people_detail.cypher) | the people around one artifact: authors, attendees, speakers, reviewers (with review state) and people it mentions |
 | [`artifact_texts.cypher`](../backend/queries/artifact_texts.cypher) | every quotable text of the given artifacts (title, url, text, chunk spans), for the citation validator |
-| [`artifacts_present.cypher`](../backend/queries/artifacts_present.cypher) | which of these ids are artifacts in the graph: the live path's "already ingested?" and the demo's injected flags (D101) |
+| [`artifacts_present.cypher`](../backend/queries/artifacts_present.cypher) | which of these ids are artifacts in the graph, and the source's version each one holds once it was taken in whole (D150): the live path's "already ingested?" and the demo's injected flags (D101) |
 | [`channel_access.cypher`](../backend/queries/channel_access.cypher) | every channel with its name and visibility: what a viewer may read, computed once, so search filters before its limit (D131) |
 | [`channel_context.cypher`](../backend/queries/channel_context.cypher) | the top-level messages before a new one in its channel (thread replies have their own conversation, D126), newest first: the conversation the live extraction reads it in, as the batch extraction does (D102) |
 | [`channel_members.cypher`](../backend/queries/channel_members.cypher) | the people a channel lists as members (org mode), so a membership sync changes only what changed (H1, D109) |
