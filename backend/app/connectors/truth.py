@@ -24,12 +24,12 @@ from app.sentinel import live
 
 DAY_MS = 86_400_000
 EVERY_MS = DAY_MS
+AFTER_AN_ERROR_MS = 3_600_000  # a tool that couldn't be asked is asked again within the hour
 DAYS = 7  # the window of the worker's daily check
 GRACE_MS = 15 * 60_000
 SHOWN = 50  # ids listed per source; the counts are of all of them
 CAP = 200_000
 RESULT = "check.json"
-JOB = "truth"
 
 
 @dataclass(frozen=True)
@@ -128,6 +128,8 @@ def run_if_due(
     if not org.active():
         return None
     now_ms = now_ms or int(time.time() * 1000)
-    if now_ms - (last(graph).get("at_ms") or 0) < EVERY_MS:
+    before = last(graph)
+    failed = any(s.get("error") for s in (before.get("sources") or {}).values())
+    if now_ms - (before.get("at_ms") or 0) < (AFTER_AN_ERROR_MS if failed else EVERY_MS):
         return None
     return check(connectors, graph, now_ms=now_ms)

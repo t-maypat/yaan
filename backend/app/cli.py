@@ -763,6 +763,10 @@ def cmd_connectors(args: argparse.Namespace) -> int:
             from app.connectors import truth
 
             out = truth.check(connectors, graph, days=args.days)
+            if not out["sources"]:
+                raise base.ConnectorError(
+                    "nothing to compare with: no Jira, Linear, GitHub or GitLab is configured"
+                )
             print(json.dumps(out, indent=1))
             wrong = truth.warning(out)
             if wrong:
@@ -773,7 +777,7 @@ def cmd_connectors(args: argparse.Namespace) -> int:
                     file=sys.stderr,
                 )
             failed = any(s.get("error") for s in out["sources"].values())
-            return 1 if wrong or failed or not out["sources"] else 0
+            return 1 if wrong or failed else 0
         if args.action == "backfill":  # a dry run unless --yes (D114)
             out = runner.backfill(connectors, graph, args.days, spend=args.yes, again=args.again)
             print(json.dumps(out, indent=1, default=str))

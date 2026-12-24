@@ -402,9 +402,12 @@ def test_the_check_tells_a_gap_from_a_difference_and_from_silence(world, monkeyp
     assert jira["missing_ids"] == ["jira:OPS-3"]
     assert "401" in out["sources"]["github"]["error"] and set(out["sources"]) == {"jira", "github"}
     assert truth.last("yaan_org") == out and "2 in jira" in truth.warning(out)
-    assert truth.run_if_due([tool], "yaan_org", now_ms=now + 1000) is None  # once a day
+    assert truth.run_if_due([tool], "yaan_org", now_ms=now + 1000) is None
+    soon = now + truth.AFTER_AN_ERROR_MS  # GitHub couldn't be asked: not a day until the next try
+    assert truth.run_if_due([tool], "yaan_org", now_ms=soon) is not None
+    assert truth.run_if_due([tool], "yaan_org", now_ms=2 * soon - now) is None  # once a day
     have |= {"jira:OPS-2": "done", "jira:OPS-3": "open", "jira:OPS-4": "open"}
-    fine = truth.run_if_due([tool], "yaan_org", now_ms=now + day)
+    fine = truth.run_if_due([tool], "yaan_org", now_ms=now + 2 * day)
     assert truth.warning(fine) is None and fine["sources"]["jira"]["agree"] == 4
 
 
