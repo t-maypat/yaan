@@ -6,6 +6,7 @@ live PR artifacts of the mapped product, in the same shape HERB's PRs have (stat
 reviews with reviewer ids), so the structural layer builds the PR's status chain and REVIEWED
 edges, and the fold links FIXES when a ticket names the PR. When it was merged, closed or
 reopened, and by whom, comes from GitHub's own events (`history`, D148), never from a guess.
+The files it changed say which part of the code its author and reviewers know (`paths`, D152).
 Out: a ticket comment on an issue a sandbox PR fixes, or any draft aimed at a sandbox PR,
 becomes a comment on that PR.
 """
@@ -18,11 +19,13 @@ import httpx
 from app import db, org
 from app.connectors import base, render
 from app.connectors.base import ConnectorError, Item, Maps
+from app.ingest.expertise import code_areas
 from app.ingest.normalize import Artifact
 
 API = "https://api.github.com"
 STATES = {"merged": "merged", "closed": "closed", "reopened": "open"}  # issue event -> status
 WITH_THE_MERGE_MS = 5_000  # GitHub also closes a pull request as it merges it
+FILE_PAGES = 3
 
 
 def ms(iso: str | None) -> int | None:
@@ -114,7 +117,7 @@ class GitHubConnector:
                         str(p["number"]),
                         p["updated_at"],
                         lambda p=p: self.normalize(
-                            p, self.reviews(p["number"]), self.history(p)
+                            p, self.reviews(p["number"]), self.history(p), self.files(p)
                         ),
                     )
                 )
@@ -137,6 +140,21 @@ class GitHubConnector:
     def reviews(self, number: int) -> list[dict[str, Any]]:
         """Every review of a PR (the first 100 only, before D132)."""
         return self.pages(f"/repos/{self.repo}/pulls/{number}/reviews")
+
+    def files(self, pr: dict[str, Any]) -> list[str]:
+        """The files the PR changes: the first FILE_PAGES hundred say where the work was."""
+        out: list[str] = []
+        try:
+            for page in range(1, FILE_PAGES + 1):
+                path = f"/repos/{self.repo}/pulls/{pr['number']}/files"
+                found = self._get(path, per_page=100, page=page)
+                out += [f["filename"] for f in found if f.get("filename")]
+                if len(found) < 100:
+                    break
+        except ConnectorError as e:
+            if base.not_now(e):
+                raise
+        return out
 
     def history(self, pr: dict[str, Any]) -> list[dict[str, Any]]:
         """When the PR was merged, closed and reopened, and by whom, in time order. A token that
@@ -191,6 +209,7 @@ class GitHubConnector:
         pr: dict[str, Any],
         reviews: list[dict[str, Any]],
         history: list[dict[str, Any]] | None = None,
+        files: list[str] | None = None,
     ) -> Item:
         body = pr.get("body") or ""
         login = (pr.get("user") or {}).get("login")
@@ -213,6 +232,7 @@ class GitHubConnector:
                 "state": pr["state"],
                 "merged": bool(pr.get("merged_at")),
                 "history": history,
+                "paths": code_areas(files or []),
                 "login": author,
                 "synthetic": base.is_demo(),
                 "source": "github",

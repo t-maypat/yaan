@@ -82,6 +82,11 @@ def not_now(e: ConnectorError) -> bool:
     return later or "RATELIMITED" in str(e)  # how Linear says it, with a 400
 
 
+# A recording's transcript is ready minutes or hours after it, in any order: the meeting tools
+# look this far behind the cursor, and what is already in is skipped by its version (D152)
+LATE_MS = 3 * 86_400_000
+
+
 class Kept:
     """What a read fetched for each item, by the item's version (D148). An unchanged item is not
     asked about again, and a read stopped halfway (a rate limit) goes on from there: starting
@@ -159,6 +164,16 @@ class Maps:
             return []
         found = (m[1] if pattern.groups else m[0] for m in pattern.finditer(text))
         return list(dict.fromkeys(name for c in found if (name := (c or "").strip(" \t.,;:"))))
+
+    def speaker(self, source: str, account: str | None, shown: str, text: str = "") -> str:
+        """Who spoke, where the tool gives a name and no email (Meet, Zoom, D152): the person
+        the account is mapped to, else in org mode the one people.yaml lists under that name.
+        Anyone else is registered under the name they joined with."""
+        mapped = account in (self.source(source).get("people") or {})
+        if org.active() and not mapped and (source, account) not in org.accounts():
+            if eid := org.listed_name(shown):
+                return eid
+        return self.person(source, account, text, name=shown)
 
     def person(
         self,

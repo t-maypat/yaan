@@ -1105,7 +1105,8 @@ def rank(
             "answer what was asked without comparing people"
         )
     if metric in PEOPLE_METRICS:
-        params = {"product_id": product_id, "metric": metric}
+        skip = sorted(org.bots(graph or "")) if org.active() else []  # programs (D152)
+        params = {"product_id": product_id, "metric": metric, "skip": skip}
         rows, cut = db.run_capped("rank_people", params, cap=200, graph=graph)
         ranking = [{**r, "n": int(r["n"])} for r in rows]
         cypher = ["rank_people.cypher"]

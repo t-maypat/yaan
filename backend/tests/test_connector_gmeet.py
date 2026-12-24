@@ -5,6 +5,7 @@ TranscriptEntry, Participant); the vendor reference gives no full response examp
 import httpx
 import pytest
 
+from app import org
 from app.connectors import gmeet
 from app.connectors.base import Maps
 from app.connectors.experimental import to_ms
@@ -86,8 +87,34 @@ def test_an_ended_conference_with_a_transcript_becomes_a_meeting(conn):
     assert a.ts_ms == to_ms("2027-03-14T15:00:00Z")
     assert item.updated_ms == to_ms("2027-03-14T15:29:00Z")
     assert conn.seen["filters"][0] == 'space.name = "spaces/SPACE"'
-    conn.fetch(to_ms("2027-03-14T00:00:00Z"))
-    assert conn.seen["filters"][1].endswith('AND start_time>="2027-03-14T00:00:00Z"')
+    conn.fetch(to_ms("2027-03-14T00:00:00Z"))  # a transcript may be ready days later (D152)
+    assert conn.seen["filters"][1].endswith('AND start_time>="2027-03-11T00:00:00Z"')
+
+
+def test_who_listened_may_read_it_too_and_names_find_listed_people(conn, monkeypatch):
+    """D152: the transcript is for whoever was there. A speaker with no mapped account is the one
+    person people.yaml lists under that name; two of them, and it is neither."""
+    listener = {"name": f"{REC}/participants/p9"}
+    listener["signedinUser"] = {"user": "users/9", "displayName": "ken  ito"}
+    phone = {"name": f"{REC}/participants/p10", "phoneUser": {"displayName": "+91 98***"}}
+    real = conn._pages
+    monkeypatch.setattr(
+        conn,
+        "_pages",
+        lambda path, key, **k: [listener, phone] if key == "participants" else real(path, key, **k),
+    )
+    listed = {"eid_00000001": {"name": "Ken Ito"}, "eid_00000002": {"name": "Guest Gia"}}
+    monkeypatch.setattr(org, "active", lambda: True)
+    monkeypatch.setattr(org, "roster", lambda: listed)
+    monkeypatch.setattr(org, "accounts", dict)
+    monkeypatch.setattr(org, "person_id", lambda source, account, *a, **k: f"met:{account}")
+    conn.maps = Maps(product="W", default_person=None, sources={})
+    (item,) = conn.fetch(0)
+    spoke = item.artifact.participants
+    assert "eid_00000002" in spoke and spoke[-1] == "eid_00000001"  # the listener, by name
+    assert not any("+91" in p for p in spoke)
+    listed["eid_00000003"] = {"name": "Ken Ito"}
+    assert org.listed_name("Ken Ito") is None and org.listed_name("") is None
 
 
 def test_a_transcript_still_being_written_is_not_read(conn):

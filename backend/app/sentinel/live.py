@@ -45,7 +45,7 @@ from app.ingest.normalize import Artifact, normalized_dir, parse_ts, read_jsonl
 from app.sentinel import engine
 
 SYNTHETIC_PREFIX = "msg:synthetic-"
-LIVE_KINDS = ("message", "pr", "doc")
+LIVE_KINDS = ("message", "pr", "doc", "meeting")
 
 
 class LiveError(ValueError):
@@ -216,7 +216,10 @@ def _prepare(
         check_synthetic(a.id)
     if a.kind not in LIVE_KINDS:
         raise LiveError(f"live ingestion takes {LIVE_KINDS}, not {a.kind!r}")
-    if a.author_eid not in meta.employees:
+    if a.kind == "meeting":  # nobody wrote it: who spoke is who may read it (D152)
+        if not set(a.participants) & set(meta.employees):
+            raise LiveError("nobody in this meeting is known, so nobody could read it")
+    elif a.author_eid not in meta.employees:
         raise LiveError(f"unknown author {a.author_eid!r}")
     if present_ids(graph, [a.id]) and not replace:
         raise LiveError(f"{a.id!r} is already in {graph!r}: run `yaan demo reset` to replay it")

@@ -168,7 +168,7 @@ discord:    { channels: { "<discord channel id>": ch-force-d79648 }, people: {} 
 ```
 
 **Limits to know.**
-- Google Meet and Zoom items are `meeting` artifacts, and the live path takes only message, pr and doc today: it refuses them with a clear error until `LIVE_KINDS` is widened.
+- Google Meet and Zoom transcripts can be searched, quoted and asked about by the people who were in the meeting (matched to `people.yaml` by account, or by name when only one person has it). Yaan doesn't read decisions from them: an issue is fixed when a message or a ticket says so.
 - Like the other connectors, everything read must start with "[synthetic demo]"; other items are reported as refused. Point these at sandboxes you own.
 - Sending is real: Gmail replies go to the sender of the message, Discord replies and the comment-style writes post to the live service. Use throwaway accounts.
 - Run the unit tests (no network) with `uv run --project backend pytest backend/tests -k "connector" -m "not db"`.

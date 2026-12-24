@@ -76,8 +76,11 @@ def call_tool(
     if tool.needs_product and not product:
         product = tools.only_product(scope.graph)  # most teams have one (D151)
     if tool.needs_product and not product:
-        known = ", ".join(sorted(tools.product_ids(scope.graph))) or "none yet"
-        raise ToolError(f"{name} needs a product: pass product_id, one of: {known}")
+        try:
+            known = f", one of: {', '.join(sorted(tools.product_ids(scope.graph)))}"
+        except Exception:  # the graph can't list them: the advice stands without the list
+            known = ""
+        raise ToolError(f"{name} needs a product: pass product_id{known}")
     try:
         return tool.run(args, replace(scope, product_id=product))
     except (tools.ToolInputError, ValueError) as e:  # e.g. rank's unknown metric

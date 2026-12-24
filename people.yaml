@@ -43,6 +43,8 @@
 #     authority: lead                # optional: lead | qa | member
 #     team: Platform                 # optional: the org chart (who works on what, team mix)
 #     admin: true                    # optional: runs Yaan (Admin, Graph health, Evaluation pages)
+#     bot: true                      # optional: a program's account (a CI user): never ranked or
+#                                    # called an expert. GitHub's [bot] accounts are known already
 #     accounts:
 #       slack: U0123ABCDEF
 #       github: priya-s

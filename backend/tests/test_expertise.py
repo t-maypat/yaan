@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from app import db
+from app import db, org
 from app.agent import tools
 from app.ingest import derive
 from app.ingest import expertise as ex
@@ -50,6 +50,63 @@ def test_a_compound_component_splits_only_into_known_components():
     assert ex.component_areas("Database & User Interface", known) == ["database and user interface"]
     assert ex.component_areas("AI suggestion engine", {}) == ["ai suggestion engine"]
     assert ex.component_areas(None, known) == []
+
+
+def test_a_pull_request_is_about_the_code_it_changed():
+    """D152: two telling names deep, layout directories not counted; tests and docs only when
+    nothing else changed; a change across the whole repository is about none of it."""
+    assert ex.code_areas(["backend/app/connectors/jira.py", "backend/app/connectors/x/y.py"]) == [
+        "backend/app/connectors"
+    ]
+    java = "src/main/java/com/acme/billing/invoices/Tax.java"
+    assert ex.code_areas([java, "README.md"]) == ["src/main/java/com/acme/billing"]
+    assert ex.code_areas(["tests/billing/t.py", "src/index.ts"]) == ["src"]
+    assert ex.code_areas(["docs/api/a.md", "docs/api/b.md"]) == ["docs/api"]
+    assert ex.code_areas(["README.md"]) == [] == ex.code_areas([])
+    assert ex.code_areas([f"src/part{n}/x/a.py" for n in range(13)]) == []
+    assert len(ex.code_areas([f"src/part{n}/x/a.py" for n in range(9)])) == ex.MAX_PR_AREAS
+    assert ex.spoken("src/billing_api/invoices") == "billing api invoices"
+
+
+def test_a_teams_expert_is_who_changed_that_code_not_who_wrote_the_title():
+    """Every pull request has a title of its own: an area per title made everyone the only expert
+    on each thing they ever merged, and dependabot the best one on most of a product."""
+
+    def change(n, who, paths, status="merged", repo="acme/app"):
+        row = pr(f"pr:{n}", f"Change {n}", n * DAY, who)
+        return row | {"paths": paths, "status": status, "repo": repo}
+
+    pay, web = "src/billing/pay", "web/src/cart"
+    prs = [
+        change(1, "ann", [pay]),
+        change(2, "ann", [pay, web]),
+        change(3, "bo", [web]),
+        change(4, "cy", [pay], status="open"),
+        change(5, "di", [pay], status="closed"),
+        change(6, None, [pay]),  # a program's: org.bots left it with no author
+        change(7, "ann", None),  # read before Yaan asked for the files
+    ]
+    reviews = [{"person_id": "eve", "pr_id": "pr:1", "ts_ms": DAY}]
+    areas = {a.name: a for a in ex.build_areas([], [], prs, reviews, code=True).values()}
+    assert set(areas) == {pay, web} and areas[pay].kind == "code"
+    known = {r["person_id"]: r for r in ex.knows(areas[pay], now_ms=7 * DAY)}
+    assert known["ann"]["author"] and known["ann"]["deliveries"] == 2
+    assert known["cy"]["doa_abs"] is None and known["eve"]["doa_abs"] is None and "di" not in known
+    assert tools.match_areas("billing pay", [{"id": "x", "name": pay, "aliases": ["billing pay"]}])
+    two = ex.build_areas([], [], [*prs, change(8, "bo", [pay], repo="acme/pay")], [], code=True)
+    assert {a.name for a in two.values()} == {f"app/{pay}", f"app/{web}", f"pay/{pay}"}
+
+
+def test_programs_are_nobodys_expert(monkeypatch):
+    known = {
+        "eid_1": {"key": "github:dependabot[bot]"},
+        "eid_2": {"key": "github:ann"},
+        "eid_3": {"name": "CI", "bot": True},
+    }
+    monkeypatch.setattr(org, "directory", lambda graph: known)
+    assert org.bots("g") == {"eid_1", "eid_3"}
+    rows = [{"id": "pr:1", "author": "eid_1"}, {"person_id": "eid_3"}, {"person_id": "eid_2"}]
+    assert derive.people_only(rows, "g") == [{"id": "pr:1", "author": None}, {"person_id": "eid_2"}]
 
 
 def pr(id, title, ts, author, reverts=None, fixes=None, product="Widget"):

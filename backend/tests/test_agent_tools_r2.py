@@ -227,7 +227,7 @@ R2_INDEXED = {
     "decision_chain": {"topics": ["x"], "limit": 1},
     "lineage_subjects": {"product_id": "W", "limit": 1},
     "states_at": {"product_id": "W", "as_of_ms": 1, "limit": 1},
-    "rank_people": {"product_id": "W", "metric": "prs_authored", "limit": 1},
+    "rank_people": {"product_id": "W", "metric": "prs_authored", "skip": [], "limit": 1},
     "rank_companies": {"product_id": "W", "entity": "company", "limit": 1},
     "find_missing": {"product_id": "W", "kind": "open_without_fix", "limit": 1},
     "person_profile": {"id": "x"},

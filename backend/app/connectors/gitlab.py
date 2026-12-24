@@ -5,7 +5,8 @@ In: the project's merge requests updated since the cursor become PR artifacts in
 HERB's PRs have (state, merged, reviews). A merge request's human notes (system notes skipped)
 are its reviews, all `COMMENTED`: GitLab's approvals are a separate endpoint this scaffold
 doesn't read, so no REVIEWED edge carries an approval. When it was closed and reopened comes
-from its state events, when it was merged from the merge request itself (`history`, D148).
+from its state events, when it was merged from the merge request itself (`history`, D148). The
+files it changed say which part of the code its people know (`paths`, D152).
 Out: a ticket comment on an issue a sandbox merge request fixes, or any draft aimed at a
 merge request, becomes a note on it (Markdown).
 
@@ -19,6 +20,7 @@ Docs (retrieved 2026-10-18):
   web_url, author)
 - https://docs.gitlab.com/api/notes/ (list and create merge request notes; the note object)
 - https://docs.gitlab.com/api/rest/ (PRIVATE-TOKEN header, URL-encoded project path, paging)
+- https://docs.gitlab.com/api/merge_requests/#list-merge-request-diffs (new_path, old_path)
 - https://docs.gitlab.com/api/resource_state_events (retrieved 2026-12-25: who closed or
   reopened a merge request, and when; empty for one that never was)
 """
@@ -32,6 +34,7 @@ from app import db
 from app.connectors import base, render
 from app.connectors.base import ConnectorError, Item, Maps
 from app.connectors.experimental import HttpConnector, to_iso, to_ms
+from app.ingest.expertise import code_areas
 from app.ingest.normalize import Artifact
 
 DEFAULT_URL = "https://gitlab.com"
@@ -114,7 +117,18 @@ class GitLabConnector(HttpConnector):
             f"{self.api}/merge_requests/{mr['iid']}/notes",
             params={"sort": "asc", "order_by": "created_at", "per_page": 100},
         )
-        return self.normalize(mr, notes, self.history(mr))
+        return self.normalize(mr, notes, self.history(mr), self.files(mr))
+
+    def files(self, mr: dict[str, Any]) -> list[str]:
+        """The files the merge request changes, the first hundred."""
+        try:
+            path = f"{self.api}/merge_requests/{mr['iid']}/diffs"
+            found = self._req("GET", path, params={"per_page": 100})
+        except ConnectorError as e:
+            if base.not_now(e):
+                raise
+            return []
+        return [f["new_path"] for f in found if isinstance(f, dict) and f.get("new_path")]
 
     def history(self, mr: dict[str, Any]) -> list[dict[str, Any]] | None:
         """When the merge request was merged, closed and reopened, and by whom, in time order
@@ -155,6 +169,7 @@ class GitLabConnector(HttpConnector):
         mr: dict[str, Any],
         notes: list[dict[str, Any]],
         history: list[dict[str, Any]] | None = None,
+        files: list[str] | None = None,
     ) -> Item:
         body = mr.get("description") or ""
         author = self.who((mr.get("author") or {}).get("username"), body)
@@ -177,6 +192,7 @@ class GitLabConnector(HttpConnector):
                 "state": "open" if mr["state"] == "opened" else "closed",
                 "merged": merged,
                 "history": history,
+                "paths": code_areas(files or []),
                 "login": author,
                 "synthetic": base.is_demo(),
                 "source": "gitlab",

@@ -5,12 +5,12 @@ In: each cloud recording of a user that has a finished TRANSCRIPT file (WebVTT, 
 audio transcription is on) becomes a `meeting` artifact in the shape HERB's transcripts have:
 "Speaker: words" lines, participants mapped to people by display name under `zoom.people`.
 Zoom lists recordings by date range, at most one month per call, so a round reads the days
-since the cursor (never more than 30). A recording whose transcript isn't ready yet is picked
-up on a later round.
+since the cursor and three before it (never more than 30): a transcript is ready some time after
+its recording, and may come after a later meeting's.
 Out: nothing. `post` returns None for every action. (Zoom Team Chat could take a message, but
 that needs a chat scope and a channel mapping this scaffold doesn't define.)
-NOTE: the live path (`sentinel/live.LIVE_KINDS`) takes message, pr and doc today, so it refuses
-a `meeting` artifact loudly until that tuple is extended. That is a deliberate non-change here.
+A transcript can be searched, quoted and asked about; decisions aren't read from it (D152). Only
+the people who spoke may read it: Zoom's transcript names nobody else.
 
 AUTH, NOT BUILT: Zoom needs OAuth 2.0 (Server-to-Server OAuth or user-level). This scaffold
 takes an access token you already hold in `ZOOM_ACCESS_TOKEN` (scope `cloud_recording:read`).
@@ -88,7 +88,7 @@ class ZoomConnector(HttpConnector):
     # --- reading ---------------------------------------------------------------------------
     def fetch(self, since_ms: int) -> list[Item]:
         now = time.time()
-        start = max(since_ms / 1000, now - MAX_DAYS * 86400)
+        start = max((since_ms - base.LATE_MS) / 1000, now - MAX_DAYS * 86400)
         window = {
             "from": time.strftime("%Y-%m-%d", time.gmtime(start)),
             "to": time.strftime("%Y-%m-%d", time.gmtime(now)),
@@ -106,27 +106,40 @@ class ZoomConnector(HttpConnector):
                 },
             )
             for meeting in page.get("meetings") or []:
-                item = self.normalize(meeting)
-                if item and item.updated_ms > since_ms:
-                    items.append(item)
+                if files := self.transcripts(meeting):
+                    item = self.kept.get(
+                        meeting["uuid"],
+                        [files[0].get("id"), files[0].get("recording_end")],
+                        lambda meeting=meeting: self.normalize(meeting),
+                    )
+                    items += [item] if item else []
             token = page.get("next_page_token")
             if not token:
+                self.kept.done()
                 return items
 
-    def normalize(self, meeting: dict[str, Any]) -> Item | None:
-        files = [
+    @staticmethod
+    def transcripts(meeting: dict[str, Any]) -> list[dict[str, Any]]:
+        """The meeting's finished transcript files."""
+        return [
             f
             for f in meeting.get("recording_files") or []
             if f.get("file_type") == "TRANSCRIPT" and f.get("status", "completed") == "completed"
         ]
+
+    def normalize(self, meeting: dict[str, Any]) -> Item | None:
+        files = self.transcripts(meeting)
         if not files:
             return None
         vtt = self._req("GET", files[0]["download_url"], text=True)
         lines = vtt_lines(vtt)
+        if not lines:  # nobody said a word: nothing to read, and nobody to read it
+            return None
         people: list[str] = []
         for line in lines:
             m = SPEAKER.match(line)
-            eid = self.maps.person("zoom", m.group(1) if m else None, line)
+            shown = m.group(1) if m else ""
+            eid = self.maps.speaker("zoom", shown or None, shown, line)
             if eid not in people:
                 people.append(eid)
         started = to_ms(meeting["start_time"])

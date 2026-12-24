@@ -111,6 +111,7 @@ def parse_roster(path: Path) -> dict[str, dict[str, Any]]:
             "org": e.get("org") or "",
             "team": str(e.get("team") or "").strip(),  # the org chart, for WORKS_ON (D127)
             "admin": admin(path, e),  # runs Yaan: ops pages, dead letters, tokens (D133)
+            "bot": bool(e.get("bot")),  # a program's account: never ranked or an expert (D152)
             "accounts": accounts,
         }
     return out
@@ -270,6 +271,26 @@ def person_id(
     if name and hint["name"] == label:
         hint["name"] = name
     return eid
+
+
+def listed_name(name: str | None) -> str | None:
+    """The one person people.yaml lists under this name, else None: for tools that show who
+    spoke by name only (Meet, Zoom, D152)."""
+    wanted = " ".join((name or "").split()).casefold()
+    found = [e for e, p in roster().items() if " ".join(p["name"].split()).casefold() == wanted]
+    return found[0] if len(found) == 1 else None
+
+
+# --- programs with an account (D152) ------------------------------------------------------------
+def bots(graph: str) -> frozenset[str]:
+    """Accounts that are programs, not people: GitHub's `…[bot]` ones (dependabot, renovate) and
+    the ones people.yaml marks `bot: true`. Their pull requests are in the graph like anyone's,
+    but a program is nobody's expert, top contributor or closest colleague."""
+    return frozenset(
+        eid
+        for eid, p in directory(graph).items()
+        if p.get("bot") or str(p.get("key") or "").endswith("[bot]")
+    )
 
 
 def met_id(key: str) -> str:

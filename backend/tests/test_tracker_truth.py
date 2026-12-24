@@ -459,6 +459,35 @@ def test_a_pull_request_read_again_keeps_only_the_states_its_record_gives(org_mo
 
 @pytest.mark.db
 @pytest.mark.model
+def test_a_meeting_is_taken_in_and_read_by_who_was_there(org_mode, empty_graph):
+    """D152: the live path refused every transcript Meet and Zoom brought."""
+    org.prepare(empty_graph, "Acme", SOURCES)
+    alice, bob = org.eid_for("alice@acme.example"), org.eid_for("bob@acme.example")
+    a = Artifact(
+        id="mtg:zoom-1",
+        kind="meeting",
+        product_hint="Acme",
+        ts_ms=DAY,
+        ts_iso="1970-01-02T00:00:00Z",
+        participants=[alice],
+        title="Export triage",
+        text="Alice Ng: The CSV export times out again.",
+        raw_ref="zoom:1",
+        meta={"document_type": "Zoom transcript"},
+    )
+    out = live.ingest_artifact(a, empty_graph)
+    assert out["events"] == [] and out["llm_cost_usd"] == 0  # searched and quoted, not extracted
+    assert access.Access(alice, empty_graph).allowed({a.id}) == {a.id}
+    assert access.Access(bob, empty_graph).allowed({a.id}) == set()
+    found = tools.search_artifacts("export times out", product_id="Acme", graph=empty_graph)
+    assert found["evidence_ids"] == [a.id]
+    unknown = a.model_copy(update={"id": "mtg:zoom-2", "participants": []})
+    with pytest.raises(live.LiveError, match="nobody in this meeting"):
+        live.ingest_artifact(unknown, empty_graph)
+
+
+@pytest.mark.db
+@pytest.mark.model
 def test_a_ticket_keeps_its_key_and_what_the_tracker_says_in_the_graph(org_mode, empty_graph):
     org.prepare(empty_graph, "Acme", SOURCES)
     alice, bob = org.eid_for("alice@acme.example"), org.eid_for("bob@acme.example")

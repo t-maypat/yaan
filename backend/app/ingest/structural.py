@@ -275,6 +275,8 @@ def artifact_row(a: Artifact, observed_ms: int) -> dict[str, Any]:
     elif a.kind == "pr":
         keys = ("repo", "number", "state", "merged")
         row |= {k: a.meta[k] for k in keys}
+        if a.meta.get("paths"):  # the directories a team's pull request changed (D152)
+            row["paths"] = a.meta["paths"]
     return row
 
 

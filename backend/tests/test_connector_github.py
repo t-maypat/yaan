@@ -137,6 +137,9 @@ def test_a_prs_history_is_githubs_own_events_and_a_read_goes_on_after_a_rate_lim
             return httpx.Response(200, json=events)
         if path.endswith("/events"):  # a token that may not read them
             return httpx.Response(403, json={"message": "Resource not accessible"})
+        if path.endswith("/files"):
+            changed = ["src/billing/api/pay.py", "src/billing/api/tax.py", "tests/billing/t.py"]
+            return httpx.Response(200, json=[{"filename": f} for f in changed])
         return httpx.Response(200, json=[])
 
     client = httpx.Client(base_url=github.API, transport=httpx.MockTransport(handle))
@@ -152,6 +155,7 @@ def test_a_prs_history_is_githubs_own_events_and_a_read_goes_on_after_a_rate_lim
         ("merged", github.ms("2027-03-13T02:00:00Z"), "eid_bd791efc"),
     ]
     assert pr[2].meta["history"] == []  # open, and no events to read: nothing happened to it
+    assert pr[1].meta["paths"] == ["src/billing/api"]  # the part of the code it changed (D152)
 
 
 def test_a_merge_time_needs_no_events(conn):
