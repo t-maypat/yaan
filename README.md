@@ -32,7 +32,8 @@ Search finds the message that said "fixed". It doesn't know the bug came back. Y
 - **A quote or nothing.** Every sentence cites a word-for-word quote from its source, checked in code before you see it. With no quote, Yaan says "not found". The check proves the words are in the source and on topic; it does not prove the sentence follows from them.
 - **What it tracks today.** The decisions Yaan folds are engineering ones: the status of each issue (reported, resolved, dismissed, reopened) and what the team said to do with each pull request (merge, close, hold, revert), plus who knows what. Other kinds of decisions are on the roadmap.
 - **Runs on your servers.** Your data stays in your network. The outside calls are to the AI model, with your own key and hard daily spend caps (Anthropic by default; other providers through LiteLLM), and a one-time download of the local embedding model.
-- **Forgets on request.** A message deleted in Slack leaves Yaan too, and `yaan forget` and `yaan erase` remove an item or a person everywhere Yaan copied their words, keeping only a record that something was removed.
+- **Checks itself.** What a tool records (a ticket closed, a pull request merged, when and by whom) is taken as the tool says it, and once a day Yaan compares its own states with Jira, Linear, GitHub and GitLab and shows any difference.
+- **Forgets on request.** A message deleted in Slack leaves Yaan too, and `yaan forget` and `yaan erase` remove an item or a person everywhere Yaan copied their words, keeping only a record that something was removed. A backup made before still holds them; restoring it forgets them again.
 
 ## Quickstart
 
@@ -61,7 +62,7 @@ Open **http://127.0.0.1:8000**: Ask, Inbox, Timeline, Graph health. Yaan and Fal
 Org mode points Yaan at your team's tools instead of the demo. Your data goes into its own graph, and nothing from the demo is mixed in.
 
 1. In `.env`, set `YAAN_DATA_MODE=org` and each tool's token.
-2. `cp connectors.org.example.yaml connectors.yaml`, then name your product and the channels Yaan reads. A channel's name starts with `bug-`, `develop-` or `planning-`, which tells Yaan what to read from it. Say who may read each non-Slack source (`visibility: everyone`, or `members`); Slack's private channels and their members are read from Slack. A channel that holds both bugs and pull-request talk can say so (`{channel: eng, kind: mixed}`), and a tool or channel can belong to another product (`product:`).
+2. `cp connectors.org.example.yaml connectors.yaml`, then name your product and the channels Yaan reads. A channel's name starts with `bug-`, `develop-` or `planning-`, which tells Yaan what to read from it. Say who may read each non-Slack source (`visibility: everyone`, or `members`); Slack's private channels and their members are read from Slack. A channel that holds both bugs and pull-request talk can say so (`{channel: eng, kind: mixed}`), and a tool or channel can belong to another product (`product:`). If your tickets name your customers, `customer_pattern` says how, and Yaan can answer "which customers have the most open bugs?"; without it there are no customers to count.
 3. List the people who will use Yaan in [`people.yaml`](people.yaml), with their email, role and account in each tool. Yaan registers everyone else the first time they appear in a tool (one person across Slack and Jira when the work email matches; `yaan people` lists them), but only listed people can sign in.
 4. Create the graph and start the connectors:
 
@@ -87,7 +88,7 @@ docker compose --profile app --profile connectors up -d          # the connector
 | Jira | tickets, status changes, comments | comments on the ticket |
 | Notion | child pages of the pages you name, page comments | comments on the page |
 
-Linear, GitLab, Confluence, Google Drive, Gmail, Google Meet, Zoom and Discord have connectors too, each off until its settings are in `.env`. Step-by-step setup: [connectors guide](backend/app/connectors/README.md).
+Linear, GitLab, Confluence, Google Drive, Gmail, Google Meet, Zoom and Discord have connectors too, each off until its settings are in `.env`. Google's and Zoom's take an access token that lasts about an hour, which Yaan can't renew yet: today they suit a one-time import, not a running sync. Meeting transcripts are searched and quoted, by the people who were in the meeting; decisions are read from messages and tickets. Step-by-step setup: [connectors guide](backend/app/connectors/README.md).
 
 6. Back it up. One file holds the graph and everything kept beside it (tokens, connector cursors, the people met in your tools, the spend ledger, the audit log), taken so that a restore loses no item and reads none twice. `--as` checks a backup by restoring its graph under another name:
 
@@ -99,9 +100,11 @@ Linear, GitLab, Confluence, Google Drive, Gmail, Google Meet, Zoom and Discord h
 
    A big graph is better backed up with `--files-only`: FalkorDB answers nothing while it writes a graph's copy (about 20 s per 1.4 GB in use), so past about 30 s `yaan backup` refuses. With `--files-only`, Yaan saves its own files and then has FalkorDB save in the background; copy FalkorDB's volume after that.
 
+   A backup also forgets what you forgot: ids of what was removed are kept beside the graph, and a restore on the same machine removes those things again.
+
    FalkorDB keeps the graph in memory, capped by `FALKORDB_MAXMEMORY` (2 GB; about 7 KB per item read, measured: a year at 5,000 items a day needs about 13 GB, and `retention_days` bounds it). At the cap it refuses every write, deletion included, so Yaan warns from 80% on `/health` and the Admin page; `yaan persistence` shows the numbers. A new deployment can also keep an append-only file (`FALKORDB_APPENDONLY=yes`), losing at most about a second of writes in a crash; an existing one switches with `yaan persistence aof` first (see `.env.example`).
 
-   Logs are JSON lines (`docker compose logs api worker`), one per request with its `X-Request-ID`, and one per connector round with its numbers. `/metrics` serves Prometheus text to admins, or to a scraper holding `YAAN_METRICS_TOKEN`: requests by route and status, graph memory, today's spend, the worker's rounds and items, dead letters, tools backing off.
+   Logs are JSON lines (`docker compose logs api worker`), one per request with its `X-Request-ID`, and one per connector round with its numbers. `/metrics` serves Prometheus text to admins, or to a scraper holding `YAAN_METRICS_TOKEN`: requests by route and status, graph memory, today's spend, the worker's rounds and items, dead letters, tools backing off, and where Yaan and your tools disagree. `./yaan connectors check` compares them now.
 
 7. Decide what Yaan keeps. `retention_days` in `connectors.yaml` (for every tool, or per tool) makes the worker forget older items daily, as if the tool had deleted them; a decision only they supported goes too, since Yaan states nothing it can't quote. An audit log records who was shown which items, by id, never their words: `yaan audit --person <id>` or the Admin page. It keeps 13 months (`YAAN_AUDIT_MONTHS`), and `yaan erase` removes a person from it.
 

@@ -1,0 +1,23 @@
+# Weekly, one pull request per ecosystem. The sign-in proxy and the engines' images had no one
+# watching them: the pinned oauth2-proxy was eight releases behind, with known sign-in bypasses
+# in the options Yaan uses (D147).
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /backend
+    schedule: { interval: weekly }
+    groups: { python: { patterns: ["*"] } }
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly }
+    groups: { web: { patterns: ["*"] } }
+  - package-ecosystem: docker-compose # oauth2-proxy; FalkorDB is pinned by FALKORDB_TAG
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups: { actions: { patterns: ["*"] } }
