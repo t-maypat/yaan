@@ -70,6 +70,7 @@ RESTATES = {(v, "reported") for v in ISSUE_VALUE.values()} | {("to_close", "on_h
 SETTLED = ("resolved", "dismissed")
 TRACKER = {"reported": "open", "reopened": "open", "resolved": "done", "dismissed": "dismissed"}
 _CUST = re.compile(r"CUST-\d+")
+_BETWEEN = re.compile(r"\s*(?:[;,&/]|\band\b)\s*")  # what separates names in a list
 _EID = re.compile(r"eid_[0-9a-f]+")
 
 LOAD_ORDER = (
@@ -168,7 +169,7 @@ def rebuild(res: Resolution, ctx: Context) -> tuple[dict[str, list[dict]], dict[
             rows["link_reported_in"].append(
                 {"issue_id": e["issue_id"], "artifact_id": e["artifact_id"]}
             )
-            for cust in sorted(set(_CUST.findall(e.get("customer") or "")) & ctx.customers):
+            for cust in customers_in(e.get("customer"), ctx.customers):
                 rows["link_reported_by"].append({"issue_id": e["issue_id"], "customer_id": cust})
         if e["type"] == "issue_resolved" and e.get("issue_id") and e.get("pr_id"):
             rows["link_fixes"].append({"pr_id": e["pr_id"], "issue_id": e["issue_id"]})
@@ -300,6 +301,17 @@ def fold_topic(topic, claims, ctx, assigned, rows, stats) -> list[dict[str, Any]
     for d in chain:
         rows["upsert_decisions"].append({k: v for k, v in d.items() if not k.startswith("_")})
     return chain
+
+
+def customers_in(text: str | None, known: set[str]) -> list[str]:
+    """The known customers a report names: HERB's by their id as written, a team's own by
+    name, alone or in a list ("Acme and Hooli"). A name nobody's tracker gives makes none."""
+    text = text or ""
+    found = set(_CUST.findall(text))
+    if text and org.active():
+        parts = {text, *text.split(";"), *_BETWEEN.split(text)}
+        found |= {org.customer_id(p) for p in parts if p.strip()}
+    return sorted(found & known)
 
 
 def names_issue(e: dict[str, Any]) -> bool:

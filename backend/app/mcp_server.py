@@ -193,7 +193,7 @@ def run(
         out = loop.call_tool(name, args, tools.Scope(None, None, graph_name), allowed)
     else:
         seen = access.Access(viewer, graph_name)
-        scope = tools.Scope(None, None, graph_name, seen.reach())
+        scope = tools.Scope(None, None, graph_name, seen.reach(), seen.allowed)
         out = seen.redact(loop.call_tool(name, args, scope, allowed))[0]
     audit.safely(lambda: audit.record(graph_name, name, viewer, "mcp", access.ids(out)))
     return out

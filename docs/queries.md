@@ -5,7 +5,7 @@ Every query Yaan runs is one parameterized statement in its own file under [`bac
 FalkorDB features these queries rely on: Cypher over a property graph, range indexes on ids, a full-text index (English stemming) and an HNSW vector index on chunks, native `algo.pageRank`, `algo.betweenness`, `algo.labelPropagation` and `shortestPath`, `GRAPH.RO_QUERY` with a read-only ACL user, per-query timeouts, and `GRAPH.COPY` for the resettable demo graph.
 
 <!-- queries -->
-254 queries, one parameterized statement per file in [`backend/queries/`](../backend/queries/), each with a fixture test.
+257 queries, one parameterized statement per file in [`backend/queries/`](../backend/queries/), each with a fixture test.
 
 **Schema (indexes, applied and verified by `yaan schema`)** (1)
 
@@ -36,7 +36,7 @@ FalkorDB features these queries rely on: Cypher over a property graph, range ind
 | [`health_spoke_in.cypher`](../backend/queries/health_spoke_in.cypher) | resolved meeting speakers per resolution method (S10) |
 | [`health_unverified.cypher`](../backend/queries/health_unverified.cypher) | status changes applied though the speaker's authority is unknown (no role or authority in people.yaml), per product: who to list in people.yaml (D117) |
 
-**Writes: ingestion, linking, the fold, derived layers, the Sentinel** (113)
+**Writes: ingestion, linking, the fold, derived layers, the Sentinel** (114)
 
 | Query | Purpose |
 |---|---|
@@ -60,6 +60,7 @@ FalkorDB features these queries rely on: Cypher over a property graph, range ind
 | [`delete_decisions.cypher`](../backend/queries/delete_decisions.cypher) | decisions the fold no longer derives (their events were retracted or re-resolved), removed with their edges (D101) |
 | [`delete_issues.cypher`](../backend/queries/delete_issues.cypher) | issues the fold no longer derives (their events were retracted or re-resolved), removed with their edges (D101) |
 | [`delete_person.cypher`](../backend/queries/delete_person.cypher) | an erased person's node and every edge it had (KNOWS, COLLAB, MEMBER_OF, ...) (F2, D125) |
+| [`delete_unnamed_customers.cypher`](../backend/queries/delete_unnamed_customers.cypher) | customers known only from a team's own tickets (cust:…) that no issue names any more: forgetting the tickets forgets the names they gave (D149) |
 | [`derive_uses.cypher`](../backend/queries/derive_uses.cypher) | (Company)-[:USES {issues, customers, first_ms, last_ms}]->(Product): a company uses a product when its customers report issues in it (S9, 10.6, D066) |
 | [`derive_works_on.cypher`](../backend/queries/derive_works_on.cypher) | (Team)-[:WORKS_ON {stage, from_ms, to_ms, artifacts}]->(Product): when each team authored the product's artifacts per stage (channel stage, else artifact kind) (S9, 8.0 / R1-2) |
 | [`link_action_for.cypher`](../backend/queries/link_action_for.cypher) | (Action)-[:FOR]->(Alert): the alert a draft answers |
@@ -154,7 +155,7 @@ FalkorDB features these queries rely on: Cypher over a property graph, range ind
 | [`upsert_teams.cypher`](../backend/queries/upsert_teams.cypher) | team nodes, one per VP group in the hierarchy (D026) |
 | [`upsert_tombstones.cypher`](../backend/queries/upsert_tombstones.cypher) | a content-free record of each forgotten item (id, kind, when, why), so a sync, sweep or backfill doesn't bring it back (F2, D125) |
 
-**Reads: agent tools, the API, the Sentinel, connectors, permissions** (127)
+**Reads: agent tools, the API, the Sentinel, connectors, permissions** (129)
 
 | Query | Purpose |
 |---|---|
@@ -190,7 +191,7 @@ FalkorDB features these queries rely on: Cypher over a property graph, range ind
 | [`decision_chain.cypher`](../backend/queries/decision_chain.cypher) | every state in the given decision topics: value, validity window, origin, who decided it, the evidence quotes, the claims behind it with the policy's verdict, refused claims, alerts that flagged it, the responses it caused and similar earlier cases; oldest first (tool 6 decision_lineage, R2) |
 | [`decision_precedents.cypher`](../backend/queries/decision_precedents.cypher) | the earlier decisions that are precedents for the given one (similar subject, same kind of decision), most similar first, with who decided and the evidence quote (10.6, D066) |
 | [`derived_count.cypher`](../backend/queries/derived_count.cypher) | how many derived nodes a product has (claims, issues, extracted decisions), one row each: the fold trusts its memory of the last write only when the count is what it left (22.7, D142) |
-| [`derived_sources.cypher`](../backend/queries/derived_sources.cypher) | the source artifacts of derived nodes (issues, claims, decisions, alerts): a viewer may see a derived node only if they may see one of its sources (D100). A decision's source is its evidence; what it AFFECTS is its subject, and counts only for a structural decision read from that record. Each branch binds its node by id, then WITH, then traverses: without the WITH the planner folds the MATCHes into an edge scan per id (60x slower) |
+| [`derived_sources.cypher`](../backend/queries/derived_sources.cypher) | the source artifacts of derived nodes (issues, claims, decisions, alerts, the customers a team's tickets name): a viewer may see a derived node only if they may see one of its sources (D100). A decision's source is its evidence; what it AFFECTS is its subject, and counts only for a structural decision read from that record. Each branch binds its node by id, then WITH, then traverses: without the WITH the planner folds the MATCHes into an edge scan per id (60x slower) |
 | [`derived_state.cypher`](../backend/queries/derived_state.cypher) | a product's derived nodes now in the graph with the hash of the rows that wrote them and the topic they belong to: the fold writes only what changed, removes only what went stale, and tells the Sentinel which topics moved (D101, D112); one JSON row each, [id, label, hash, topic] (A23, D129) |
 | [`derived_state_topics.cypher`](../backend/queries/derived_state_topics.cypher) | derived_state for some topics only: the nodes of the topics whose inputs changed, with their row hash (22.7, D142); one JSON row each, [id, label, hash, topic] (A23) |
 | [`directory_entries.cypher`](../backend/queries/directory_entries.cypher) | customers and people by id, with a customer's company and a person's role: the "metadata as documents" baseline's directory (D103), the joins the graph makes, handed to plain RAG as text |
@@ -227,13 +228,14 @@ FalkorDB features these queries rely on: Cypher over a property graph, range ind
 | [`held_messages.cypher`](../backend/queries/held_messages.cypher) | the messages from one source channel the graph holds since a moment, with their text and thread: what the reconciliation sweep compares with the source (F1, F7, D126) |
 | [`impact_of.cypher`](../backend/queries/impact_of.cypher) | blast radius of one decision (tool 11, §9.5, D040): for its issue, the fixing PRs with their authors and reviewers, the reporting customers and their companies, assignees, other issues on the same component; for its PR, the author, reviewers and the issues it fixes; the evidence and decider of the state it replaced; WORKS_ON teams; CAUSED decisions ≤ 3 hops. One row per item: kind, id, name, role, why, via (the id it hangs off), detail, quote, artifact_id, ts_iso |
 | [`issue_fix_prs.cypher`](../backend/queries/issue_fix_prs.cypher) | the pull requests that fix one issue, for a connector that comments on them (17.4 write-back) |
+| [`issue_index.cypher`](../backend/queries/issue_index.cypher) | every issue of a product with only what a list filters on (its status, who reported it), newest first: a list too long to show in full is picked and counted from it (D149) |
 | [`issue_report_ids.cypher`](../backend/queries/issue_report_ids.cypher) | the messages that reported one issue, oldest first, so a connector can find the ticket it came from (17.5 write-back) |
 | [`issue_reports.cypher`](../backend/queries/issue_reports.cypher) | customer issue reports: support-channel messages in the product that mention a customer, with each customer's company and the people mentioned |
 | [`job_state.cypher`](../backend/queries/job_state.cypher) | when a periodic job last ran and when a live write last made it due (D112) |
 | [`key_people.cypher`](../backend/queries/key_people.cypher) | each product's first truck-factor person and the areas they are the only author of, in any product: the input for key_person alerts (11.5, D062) |
 | [`legacy_derived.cypher`](../backend/queries/legacy_derived.cypher) | extracted decisions written before D101 carry no product_id: a graph holding them gets its derived layer cleared once and rewritten |
 | [`lineage_subjects.cypher`](../backend/queries/lineage_subjects.cypher) | the product's issues and own pull requests, the subjects a decision chain can be about: decision_lineage and impact_of match a name, title or PR number against them (R2) |
-| [`links_shared.cypher`](../backend/queries/links_shared.cypher) | links shared in the product's messages, with who shared them and where |
+| [`links_shared.cypher`](../backend/queries/links_shared.cypher) | links shared in the product's messages, with who shared them and where; oldest first ($order 1), or newest first (-1) when there are too many to list (D149) |
 | [`list_alerts.cypher`](../backend/queries/list_alerts.cypher) | the Inbox: alerts, newest change first, optionally by status, product, alert id or triggering artifact, with who they notify |
 | [`list_dead_letters.cypher`](../backend/queries/list_dead_letters.cypher) | the items connectors couldn't ingest, newest failure first, for status, retry and Graph health (H1, D107) |
 | [`list_indexes.cypher`](../backend/queries/list_indexes.cypher) | every index in the graph with its kind, options and build status (yaan schema checks these against 00_schema.cypher) |
@@ -255,13 +257,14 @@ FalkorDB features these queries rely on: Cypher over a property graph, range ind
 | [`person_radius.cypher`](../backend/queries/person_radius.cypher) | what depends on one person (11.5, D062): the areas they are the only author of, the people who also know those areas (backups) and their manager; one row per item in impact_of's shape |
 | [`person_teams.cypher`](../backend/queries/person_teams.cypher) | each person's team from the org chart (MEMBER_OF), to compare with the working groups (10.4, D064) |
 | [`person_truck.cypher`](../backend/queries/person_truck.cypher) | the products whose truck factor removes this person: losing them leaves most of that product's areas with no author (tool 4 person_profile, 10.3) |
+| [`pr_index.cypher`](../backend/queries/pr_index.cypher) | every pull request of the product's own with only what a list filters on (its status, what the team said to do with it), newest first: a list too long to show in full is picked and counted from it (D149) |
 | [`precedent_candidates.cypher`](../backend/queries/precedent_candidates.cypher) | every extracted decision that isn't a plain report, with what it is about (issue title + description, or PR title): the input for PRECEDENT_FOR by similarity (10.6, D066) |
 | [`product_aliases.cypher`](../backend/queries/product_aliases.cypher) | a product's codenames (from renamed channels), so the live linker finds "abAIX" as CollaborateForce (D113) |
 | [`product_areas.cypher`](../backend/queries/product_areas.cypher) | a product's areas (components and work items) with their names, aliases and authors: who_knows matches a topic against them (10.7) |
 | [`product_clock.cypher`](../backend/queries/product_clock.cypher) | each product's last artifact time: "now" on HERB's clock, for recency (10.2, D057) |
 | [`product_events.cypher`](../backend/queries/product_events.cypher) | one product's events as Yaan knows them now (not retracted), or as it knew them at $known_at_ms (observed by then, not yet retracted): the fold's input (D101), as one JSON string per event: decoded about 5x faster (A23, D129) |
-| [`product_issues.cypher`](../backend/queries/product_issues.cypher) | the product's canonical customer issues with current status, status history (claims with quotes, and the policy's reason when a claim was refused), assignee, reporting customers and fixing PRs (slice B, D049, D057) |
-| [`product_prs.cypher`](../backend/queries/product_prs.cypher) | the product's own pull requests (external ones left out) with their record status chain, author, reviews, the PRs that revert them or that they revert, and what the team said to do with them in Slack (action claims with quotes) |
+| [`product_issues.cypher`](../backend/queries/product_issues.cypher) | the product's canonical customer issues with current status, status history (claims with quotes, and the policy's reason when a claim was refused), assignee, reporting customers and fixing PRs (slice B, D049, D057); the first $limit by report date, or the ones in $ids (a longer list's newest matches, D149) |
+| [`product_prs.cypher`](../backend/queries/product_prs.cypher) | the product's own pull requests (external ones left out) with their record status chain, author, reviews, the PRs that revert them or that they revert, and what the team said to do with them in Slack (action claims with quotes); the first $limit by number, or the ones in $ids (a longer list's newest matches, D149) |
 | [`product_truck.cypher`](../backend/queries/product_truck.cypher) | a product's truck factor and the people it removes, for who_knows' key-person flag (10.3, 10.7) |
 | [`rank_companies.cypher`](../backend/queries/rank_companies.cypher) | the companies (or customers) whose customers reported a product's issues, with counts per current status and each issue's title, status and report message as evidence; the agent's ranking by issues reported / unresolved / resolved / reopened / dismissed (tool 7 rank, R2) |
 | [`rank_people.cypher`](../backend/queries/rank_people.cypher) | engineers of a product ranked by one metric, counted in the graph: PRs authored / merged / reviewed / approved / sent back, bugs fixed (authored a PR that FIXES an issue), open bugs assigned; each row carries up to 5 counted items as evidence: the PR (or the issue's report message) with its title, to cite (tool 7 rank, R2) |

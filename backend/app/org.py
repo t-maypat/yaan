@@ -342,6 +342,21 @@ def metadata(graph: str):
     return Metadata(employees=directory(graph), hierarchy=[], customers=[])
 
 
+# --- customers (D149) --------------------------------------------------------------------------
+# A team has no list of customers to load. Its tracker names them, the way connectors.yaml's
+# `customer_pattern` says, so each name a ticket gives is a customer; chat then finds the known
+# ones by name. The id is a hash: it carries no words of the ticket into logs or tombstones.
+def customer_id(name: str) -> str:
+    slug = "".join(ch for ch in name.casefold() if ch.isalnum())
+    return f"cust:{hashlib.sha1(slug.encode('utf-8')).hexdigest()[:12]}"
+
+
+def customers_named(events: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The customers a tracker's own events name, as rows for upsert_customers."""
+    names = [n.strip() for e in events if e.get("ticket") for n in (e["customer"] or "").split(";")]
+    return [{"id": customer_id(n), "name": n, "role": None} for n in dict.fromkeys(names) if n]
+
+
 # --- products and channels from connectors.yaml ------------------------------------------------
 def channel_map(conf: dict[str, Any]) -> dict[str, str]:
     """A tool's mapped channels as {its channel: Yaan channel}. A mapping is a Yaan channel

@@ -44,7 +44,6 @@ DISMISSED = {
     "invalid",
     "duplicate",
 }
-CUSTOMER = re.compile(r"\bCUST-\d{4}\b")
 PR_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
 
 
@@ -237,15 +236,6 @@ class JiraConnector:
             }
         return self._done
 
-    def customer_pattern(self) -> re.Pattern[str] | None:
-        """How a ticket names a customer, in its title or description: connectors.yaml's
-        `customer_pattern` (its first group when it has one), else HERB's CUST-dddd in the demo
-        and none in org mode (D128)."""
-        given = self.maps.source("jira").get("customer_pattern")
-        if given:
-            return re.compile(str(given))
-        return CUSTOMER if base.is_demo() else None
-
     def is_issue(self, fields: dict[str, Any]) -> bool:
         """Whether a ticket is an issue Yaan tracks (connectors.yaml `issue_types`; all by
         default). A story or a task can be just a ticket: read, but no status events."""
@@ -305,9 +295,7 @@ class JiraConnector:
             else None
         )
         component = (f.get("components") or [{}])[0].get("name") if f.get("components") else None
-        pattern = self.customer_pattern()
-        named = pattern.finditer(f"{title}\n{description}") if pattern else ()
-        customers = list(dict.fromkeys(c for m in named if (c := m[1] if m.re.groups else m[0])))
+        customers = self.maps.customers("jira", f"{title}\n{description}")
         tracked = self.is_issue(f)
         created = ms(f["created"])
         ticket = f"jira:{key}"
@@ -327,7 +315,7 @@ class JiraConnector:
                 reporter,
                 issue=title,
                 component=component,
-                customer=", ".join(customers) or None,
+                customer="; ".join(customers) or None,
                 person=assignee,
                 ticket=ticket,
             )

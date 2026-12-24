@@ -38,7 +38,6 @@ from app.connectors.base import ConnectorError, Item, Maps
 from app.connectors.experimental import HttpConnector, to_iso, to_ms
 
 API = "https://api.linear.app"
-CUSTOMER = re.compile(r"\bCUST-\d{4}\b")
 
 ISSUES = """
 query Issues($filter: IssueFilter, $after: String) {
@@ -185,7 +184,7 @@ class LinearConnector(HttpConnector):
         description = (issue.get("description") or "").strip()
         reporter = self.who((issue.get("creator") or {}).get("id"), description)
         assignee = self.who(issue["assignee"]["id"]) if issue.get("assignee") else None
-        customers = CUSTOMER.findall(description)
+        customers = self.maps.customers("linear", f"{title}\n{description}")
         created = to_ms(issue["createdAt"])
         ticket = f"linear:{key}"  # the issue's identity, whatever its title (D148)
         head = f"Linear {key} '{title}'"
@@ -203,7 +202,7 @@ class LinearConnector(HttpConnector):
                 quote,
                 reporter,
                 issue=title,
-                customer=", ".join(customers) or None,
+                customer="; ".join(customers) or None,
                 person=assignee,
                 ticket=ticket,
             )

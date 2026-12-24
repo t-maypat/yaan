@@ -311,7 +311,9 @@ def _write_one(p: dict[str, Any], graph: str) -> None:
     t = time.perf_counter()
     rows = structural.product_rows(product, [a], set(meta.employees), received_ms)
     rows["upsert_channels"] = []  # the channel exists (checked above); don't overwrite it
-    if not org.active():  # HERB's product carries codenames; an org's is created here if new
+    if org.active():  # the customers its tickets name, before the fold links them (D149)
+        rows["upsert_customers"] = org.customers_named(p["kept"])
+    else:  # HERB's product carries codenames; an org's is created here if new
         rows["upsert_products"] = []
     structural.load(rows, graph)
     if again and a.kind == "pr":  # the states its record no longer gives go (D148)

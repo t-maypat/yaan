@@ -16,6 +16,7 @@ import re
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 from pydantic import ValidationError
@@ -75,7 +76,7 @@ def call_tool(
     if tool.needs_product and not product:
         raise ToolError(f"{name} needs a product: resolve the product's name first")
     try:
-        return tool.run(args, tools.Scope(product, scope.as_of_ms, scope.graph, scope.reach))
+        return tool.run(args, replace(scope, product_id=product))
     except (tools.ToolInputError, ValueError) as e:  # e.g. rank's unknown metric
         raise ToolError(str(e)) from e
 
@@ -287,7 +288,9 @@ def answer(
     specs = [tools.REGISTRY[n].spec for n in names]
     system = system_prompt(names)
     allowed = frozenset(names)
-    scope = tools.Scope(product_id, as_of_ms, graph, scoped.reach() if scoped else None)
+    scope = tools.Scope(product_id, as_of_ms, graph)
+    if scoped:
+        scope = replace(scope, reach=scoped.reach(), allowed=scoped.allowed)
     state: dict[str, Any] = {
         "calls": 0,
         "seen": set(),

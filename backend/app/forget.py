@@ -65,12 +65,12 @@ COVERS: dict[str, dict[str, str]] = {
         p: "scrubbed, and one not yet sent withdrawn" for p in ("draft", "quote", "target_name")
     },
     "Person": {"name": "deleted with the node by erase_person"},
+    "Customer": {"name": "deleted once no remaining issue names it (a team's own; D149)"},
 }
 # names an admin configured or Yaan computed from them, never anyone's words
 EXEMPT = {
     "Channel": "connectors.yaml",
-    "Company": "the org's customers list",
-    "Customer": "the org's customers list",
+    "Company": "the demo's customers list",
     "Org": "connectors.yaml",
     "Product": "connectors.yaml",
     "Team": "people.yaml",
@@ -221,6 +221,7 @@ def refold(
             fold.forget_resolutions(product, graph)
         mine = [e for e in recall or [] if e["product"] == product]
         topics |= set(fold.fold_product(product, graph, recall=mine)["write"]["topics"])
+    _write("delete_unnamed_customers", {}, graph)  # a name only those tickets gave (D149)
     if topics:
         engine.run(graph, topics=sorted(topics))
     from app.sentinel import live

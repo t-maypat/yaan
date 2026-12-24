@@ -5,6 +5,7 @@ file used; explain the why (path/edges), not just values.
 Spec: docs/CONTEXT.md §9.6 (tool table and design rules).
 """
 
+import json
 import re
 import threading
 import time
@@ -12,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from app import db
+from app import db, org
 from app.ingest.chunk_embed import embed_query
 
 RRF_K = 60  # reciprocal rank fusion constant (Cormack et al.); damps the top ranks
@@ -223,6 +224,93 @@ def cut_note(cut: bool, shown: int) -> dict[str, str]:
     }
 
 
+# --- lists longer than an answer can hold (D149) --------------------------------------------
+# A list used to be its first LIST_CAP rows by date: past 200 issues, "what is still open?" was
+# answered from the oldest ones. Now a longer list is picked from a light read of every row
+# (id, state, date): what matches the question, the newest first, and counted in full.
+LIST_CAP = 200  # rows of a list shown with their detail
+INDEX_CAP = 50_000  # one product's issues or pull requests, read light
+CHECK_MAX = 5_000  # matches looked up for what a signed-in asker may see, newest first
+CHECK_STEP = 500
+LIST_CHARS = 55_000  # under the loop's cut for one result, which would drop the newest rows
+LONG_HISTORY = 12  # entries of one row's history, when the list doesn't fit
+Allowed = Callable[[set[str]], set[str]]  # Access.allowed: the ids an asker may see
+
+
+@dataclass(frozen=True)
+class Picked:
+    ids: list[str]  # the newest matches, at most LIST_CAP
+    total: int
+    counts: dict[str, int]  # every match by its state
+    whole: bool  # all of them were counted (an asker's: up to CHECK_MAX)
+
+
+def pick(
+    name: str,
+    product_id: str,
+    state: Callable[[dict[str, Any]], tuple[bool, str | None]],
+    allowed: Allowed | None,
+    graph: str | None,
+) -> Picked:
+    """Which rows of a list too long to show, from the light query `name` (newest first):
+    `state` says whether a row matches, and its state at the moment asked about. Only what the
+    asker may see is picked or counted: a count of hidden issues would tell they exist."""
+    index = db.run_all(name, {"product_id": product_id}, cap=INDEX_CAP, graph=graph)
+    matching = [(r["id"], s) for r in index for ok, s in [state(r)] if ok]
+    whole = allowed is None or len(matching) <= CHECK_MAX
+    if allowed is not None:
+        checked = matching[:CHECK_MAX]
+        seen: set[str] = set()
+        for lo in range(0, len(checked), CHECK_STEP):
+            seen |= allowed({i for i, _ in checked[lo : lo + CHECK_STEP]})
+        matching = [m for m in checked if m[0] in seen]
+    counts: dict[str, int] = {}
+    for _, s in matching:
+        counts[s or "unknown"] = counts.get(s or "unknown", 0) + 1
+    return Picked([i for i, _ in matching[:LIST_CAP]], len(matching), counts, whole)
+
+
+def fit(rows: list[dict[str, Any]], age: Callable[[dict[str, Any]], Any], *long: str) -> list[dict]:
+    """The rows that fit in one tool result, in their order: long histories (the lists under
+    `long`) keep their first entry and the latest ones, then the oldest rows go. Org mode only:
+    the demo's lists are short, and its cached answers depend on them byte for byte."""
+    size = lambda r: len(json.dumps(r, ensure_ascii=False, default=str)) + 2  # noqa: E731
+    if not org.active() or sum(map(size, rows)) <= LIST_CHARS:
+        return rows
+    for r in rows:
+        for key in long:
+            if len(r.get(key) or []) > LONG_HISTORY:
+                skipped = len(r[key]) - LONG_HISTORY
+                r[key] = [r[key][0], *r[key][1 - LONG_HISTORY :]]
+                r[f"{key}_left_out"] = skipped
+    room, kept = LIST_CHARS, set()
+    for n in sorted(range(len(rows)), key=lambda n: age(rows[n]) or 0, reverse=True):
+        room -= size(rows[n])
+        if room < 0:
+            break
+        kept.add(n)
+    return [r for n, r in enumerate(rows) if n in kept]
+
+
+def newest_note(shown: int, picked: Picked | None, total: int) -> dict[str, str]:
+    """What the model is told of a list that isn't all there; nothing for a complete one."""
+    if picked is None and shown == total:
+        return {}
+    if picked and not picked.whole:
+        return {
+            "truncated": f"the newest {shown} are listed and more exist than were counted: say "
+            "'at least', and never present the list or its counts as complete"
+        }
+    total = picked.total if picked else total
+    if shown == total:
+        return {}
+    return {
+        "truncated": f"the newest {shown} of {total} are listed; counts_by_status covers all "
+        f"{total}. Answer how many from the counts, say that the list shows the newest only, "
+        "and narrow it (a status, a company, a date) to see others"
+    }
+
+
 def clip(text: str | None, limit: int) -> str | None:
     if text is None or len(text) <= limit:
         return text
@@ -348,24 +436,42 @@ def list_prs(
     graph: str | None = None,
     action: str | None = None,
     as_of_ms: int | None = None,
+    allowed: Allowed | None = None,
 ) -> dict:
     """Tool 5, PR case: the product's own pull requests with their status chain from the PR
     record and its reviews (D028), plus what the team said to do with each in Slack: the
     `pr:<id>/action` chain from extracted claims (D049). External PRs are left out.
 
     With `as_of_ms` (R2) every PR shows the state in force at that moment: PRs opened later
-    are left out, the chain stops there, and only what was said by then is kept."""
+    are left out, the chain stops there, and only what was said by then is kept. More than
+    LIST_CAP matches: the newest, with every match counted by its status (D149); `allowed` is
+    the asker's (Access.allowed), so both are over what they may see."""
     as_of = as_of_ms is not None
     params = {
         "product_id": product_id,
         "status": None if as_of else status,
         "action": None if as_of else action,
+        "ids": None,
     }
-    rows, cut = db.run_capped("product_prs", params, cap=200, graph=graph)
+    rows, cut = db.run_capped("product_prs", params, cap=LIST_CAP, graph=graph)
     cypher = ["product_prs.cypher"]
     states = states_at(product_id, as_of_ms, graph) if as_of else {}
     if as_of:
         cypher.append("states_at.cypher")
+    picked = None
+    if cut:
+
+        def state(r: dict[str, Any]) -> tuple[bool, str | None]:
+            now = {"pr_status": r["status"], "pr_action": r["action"]}
+            now = states.get(r["id"], {}) if as_of else now
+            ok = "pr_status" in now and status in (None, now["pr_status"])
+            return ok and action in (None, now.get("pr_action")), now.get("pr_status")
+
+        picked = pick("pr_index", product_id, state, allowed, graph)
+        some = {**params, "status": None, "action": None, "ids": picked.ids, "limit": LIST_CAP}
+        rows = db.run("product_prs", some, graph=graph).rows
+        cypher.append("pr_index.cypher")
+    opened: dict[str, int] = {}
     kept = []
     for r in rows:
         r["reviews"] = [rv for rv in r["reviews"] if rv["id"]]
@@ -378,6 +484,7 @@ def list_prs(
         r["said"] = [c for c in r["said"] if c["action"]]
         said_ms = [c.pop("ts_ms") for c in r["said"]]  # for as_of only; not shown
         chain_ms = r.pop("chain_ms")
+        opened[r["id"]] = chain_ms[0] if chain_ms else 0
         if as_of:
             state = states.get(r["id"], {})
             if "pr_status" not in state:
@@ -393,13 +500,31 @@ def list_prs(
             if (status and r["status"] != status) or (action and r["team_action"] != action):
                 continue
         kept.append(r)
-    out = {"product_id": product_id, "prs": kept, "cypher": cypher, **cut_note(cut, len(rows))}
+    shown = fit(kept, lambda r: opened[r["id"]], "said", "reviews")
+    out = {"product_id": product_id, "prs": shown, "cypher": cypher}
+    if picked or len(shown) < len(kept):
+        out["counts_by_status"] = picked.counts if picked else count_by_status(kept)
+        out |= newest_note(len(shown), picked, len(kept))
     if as_of:
         out["as_of"] = iso(as_of_ms)
     return out
 
 
 UNRESOLVED = ("reported", "reopened")
+# how a claim found its issue, when it compared wordings (resolve.py): said beside it (D149)
+GUESSED = {
+    "fuzzy": "a similar title",
+    "partial": "similar words, in the same channel",
+    "description": "the words of its report",
+    "assignee": "the speaker's own issue in that channel",
+}
+
+
+def count_by_status(rows: list[dict[str, Any]]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for r in rows:
+        counts[r["status"]] = counts.get(r["status"], 0) + 1
+    return counts
 
 
 def list_issues(
@@ -408,6 +533,7 @@ def list_issues(
     company: str | None = None,
     graph: str | None = None,
     as_of_ms: int | None = None,
+    allowed: Allowed | None = None,
 ) -> dict:
     """Tool 5, issue case (slice B): canonical customer issues (S7, D049) with their current
     status from the fold, the status history as claims with quotes, the assignee, reporting
@@ -415,22 +541,49 @@ def list_issues(
     reported or reopened; `company` keeps issues reported by that company's customers.
 
     With `as_of_ms` (R2) each issue shows the status in force at that moment (its decision's
-    validity window holds it), issues reported later are left out, and the history stops."""
+    validity window holds it), issues reported later are left out, and the history stops. More
+    than LIST_CAP issues: the newest that match, every match counted (D149, as list_prs)."""
     as_of = as_of_ms is not None
     query_status = None if status == "unresolved" or as_of else status
-    params = {"product_id": product_id, "status": query_status}
+    params = {"product_id": product_id, "status": query_status, "ids": None}
     states = states_at(product_id, as_of_ms, graph) if as_of else {}
     issues = []
-    rows, cut = db.run_capped("product_issues", params, cap=200, graph=graph)
+    rows, cut = db.run_capped("product_issues", params, cap=LIST_CAP, graph=graph)
+
+    def named(who: list[str | None]) -> bool:
+        """Is `company` among the reporters' companies (or, without one, their own names)?"""
+        text = " ".join(w or "" for w in who).casefold().replace(" ", "")
+        return not company or company.casefold().replace(" ", "") in text
+
+    picked = None
+    if cut:
+
+        def state(r: dict[str, Any]) -> tuple[bool, str | None]:
+            now = states.get(r["id"], {}).get("issue_status") if as_of else r["status"]
+            wanted = UNRESOLVED if status == "unresolved" else (status,)
+            ok = (now is not None or not as_of) and (status is None or now in wanted)
+            return ok and named(r["companies"]), now
+
+        picked = pick("issue_index", product_id, state, allowed, graph)
+        some = {**params, "status": None, "ids": picked.ids, "limit": LIST_CAP}
+        rows = db.run("product_issues", some, graph=graph).rows
+    since: dict[str, int] = {}
     for r in rows:
         r["customers"] = [c for c in r["customers"] if c["id"]]
         r["assignees"] = [a for a in r["assignees"] if a["id"]]
         r["fixed_by"] = [p for p in r["fixed_by"] if p["id"]]
         r["history"] = [h for h in r["history"] if h["status"]]
         history_ms = [h.pop("ts_ms") for h in r["history"]]  # for as_of only; not shown
+        since[r["id"]] = history_ms[0] or 0 if history_ms else 0
         for h in r["history"]:  # only refused claims carry the key, so other output is unchanged
             if reason := h.pop("refused"):
                 h["not_applied"] = f"the authority policy refused this change: {reason}"
+            how = GUESSED.get((h.pop("how") or "").partition(":")[0])
+            if how and org.active():  # a team's own chat: the model may say it isn't certain
+                h["matched_by"] = how
+        for key in ("ticket", "tracker_status"):  # only a tracker's issue has them (D148)
+            if r[key] is None:
+                del r[key]
         if as_of:
             if "issue_status" not in states.get(r["id"], {}):
                 continue  # not reported yet at that moment
@@ -443,20 +596,17 @@ def list_issues(
                 continue
         if status == "unresolved" and r["status"] not in UNRESOLVED:
             continue
-        companies = " ".join((c["company"] or "") for c in r["customers"]).casefold()
-        if company and company.casefold().replace(" ", "") not in companies.replace(" ", ""):
+        if not named([c["company"] or c["name"] for c in r["customers"]]):
             continue
         issues.append(r)
-    counts: dict[str, int] = {}
-    for r in issues:
-        counts[r["status"]] = counts.get(r["status"], 0) + 1
+    shown = fit(issues, lambda r: since[r["id"]], "history")
     out = {
         "product_id": product_id,
         "filters": {"status": status, "company": company},
-        "counts_by_status": counts,
-        "issues": issues,
-        **cut_note(cut, len(rows)),
-        "cypher": ["product_issues.cypher"],
+        "counts_by_status": picked.counts if picked else count_by_status(issues),
+        "issues": shown,
+        **newest_note(len(shown), picked, len(issues)),
+        "cypher": ["product_issues.cypher", *(["issue_index.cypher"] if picked else [])],
     }
     if as_of:
         out["as_of"] = iso(as_of_ms)
@@ -478,11 +628,17 @@ def product_ids(graph: str | None = None, refresh: bool = False) -> frozenset[st
 
 def links_shared(product_id: str, graph: str | None = None) -> dict:
     """Tool 9: links shared in the product's messages, who shared them and where."""
-    rows, cut = db.run_capped("links_shared", {"product_id": product_id}, cap=150, graph=graph)
+    params = {"product_id": product_id, "order": 1}
+    rows, cut = db.run_capped("links_shared", params, cap=150, graph=graph)
+    note = {}
+    if cut:  # the newest ones, in time order (D149)
+        params |= {"order": -1, "limit": 150}
+        rows = db.run("links_shared", params, graph=graph).rows[::-1]
+        note = {"truncated": "the newest 150 are listed and more exist: say 'at least 150'"}
     return {
         "product_id": product_id,
         "links": rows,
-        **cut_note(cut, len(rows)),
+        **note,
         "cypher": ["links_shared.cypher"],
     }
 
@@ -700,9 +856,8 @@ def parse_as_of(value: str | None) -> int | None:
 
 def states_at(product_id: str, as_of_ms: int, graph: str | None = None) -> dict[str, dict]:
     """{subject id: {decision kind: value}} for the decisions in force at `as_of_ms`."""
-    rows = db.run_all(
-        "states_at", {"product_id": product_id, "as_of_ms": as_of_ms}, cap=10_000, graph=graph
-    )
+    params = {"product_id": product_id, "as_of_ms": as_of_ms}
+    rows = db.run_all("states_at", params, cap=3 * INDEX_CAP, graph=graph)
     out: dict[str, dict] = {}
     for r in rows:
         out.setdefault(r["subject_id"], {})[r["kind"]] = r["value"]
@@ -715,7 +870,9 @@ def match_subjects(subject: str, product_id: str, graph: str | None = None) -> l
     from rapidfuzz import fuzz
 
     text = subject.strip()
-    rows = db.run_all("lineage_subjects", {"product_id": product_id}, cap=10_000, graph=graph)
+    rows = db.run_all(
+        "lineage_subjects", {"product_id": product_id}, cap=2 * INDEX_CAP, graph=graph
+    )
     if text.startswith("dec:"):  # dec:<topic>:<valid_from_ms>, topic = <subject id>/<facet>
         text = text[4:].rsplit(":", 1)[0].rsplit("/", 1)[0]
     if text.startswith(("iss:", "pr:")):
@@ -916,6 +1073,7 @@ PEOPLE_METRICS = (
     "bugs_fixed",
     "open_bugs_assigned",
 )
+RANK_EVIDENCE = 40  # issues a ranked company's row names (no HERB product has more)
 ISSUE_METRICS = {  # metric -> which of a company's issues count
     "issues_reported": lambda i: True,
     "issues_unresolved": lambda i: i["status"] in UNRESOLVED,
@@ -944,9 +1102,10 @@ def rank(
         ranking = []
         for r in rows:
             counted = [i for i in r["issues"] if ISSUE_METRICS[metric](i)]
-            if counted:
+            if counted:  # n counts them all; a big reporter's row names some of them (D149)
+                some = counted[:RANK_EVIDENCE]
                 ranking.append(
-                    {"id": r["id"], "name": r["name"], "n": len(counted), "issues": counted}
+                    {"id": r["id"], "name": r["name"], "n": len(counted), "issues": some}
                 )
         ranking.sort(key=lambda x: (-x["n"], x["name"] or ""))
         cypher = ["rank_companies.cypher"]
@@ -1424,6 +1583,7 @@ class Scope:
     as_of_ms: int | None = None
     graph: str | None = None
     reach: dict[str, Any] | None = None  # a viewer's: search reads only what they may (D131)
+    allowed: Allowed | None = None  # a viewer's: long lists pick and count only theirs (D149)
 
 
 @dataclass(frozen=True)
@@ -1462,13 +1622,13 @@ _HANDLERS: dict[str, tuple[Callable[[dict[str, Any], Scope], dict], bool]] = {
     "issue_reports": (lambda a, s: issue_reports(s.product_id, s.graph), True),
     "list_prs": (
         lambda a, s: list_prs(
-            s.product_id, a.get("status"), s.graph, a.get("action"), _as_of(a, s)
+            s.product_id, a.get("status"), s.graph, a.get("action"), _as_of(a, s), s.allowed
         ),
         True,
     ),
     "list_issues": (
         lambda a, s: list_issues(
-            s.product_id, a.get("status"), a.get("company"), s.graph, _as_of(a, s)
+            s.product_id, a.get("status"), a.get("company"), s.graph, _as_of(a, s), s.allowed
         ),
         True,
     ),

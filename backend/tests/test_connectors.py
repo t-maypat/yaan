@@ -61,6 +61,18 @@ def test_who_an_item_is_by_label_then_map_then_default():
     assert MAPS.person("jira", None) == "eid_a1"
 
 
+def test_who_a_ticket_is_for_is_what_connectors_yaml_says(monkeypatch):
+    """D149: a pattern's first group is the name, tidied, each once. Without a pattern a team
+    has no customers: nothing is guessed. The demo's are HERB's ids."""
+    text = "Customer: Hooli Inc.\nCustomer: Acme, Ltd\nAlso: CUST-0003.\nCustomer: Hooli Inc."
+    by_line = {"customer_pattern": r"Customer: ([^\n]+)"}
+    maps = Maps(product="W", default_person=None, sources={"jira": by_line})
+    assert maps.customers("jira", text) == ["Hooli Inc", "Acme, Ltd"]
+    assert maps.customers("linear", text) == ["CUST-0003"]  # no pattern there: the demo's
+    monkeypatch.setattr(base, "is_demo", lambda: False)
+    assert maps.customers("linear", text) == []
+
+
 def test_synthetic_ids_have_the_live_paths_rule5_shape():
     assert base.synthetic_id("pr", "github", "acme/demo#12") == "pr:synthetic-github-acme-demo-12"
     live.check_synthetic(base.synthetic_id("msg", "slack", "C1/170.5"))

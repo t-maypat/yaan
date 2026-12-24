@@ -265,7 +265,7 @@ def test_org_mode_names_customers_only_by_its_own_pattern_and_tracks_chosen_type
     monkeypatch.setattr(jira.base, "is_demo", lambda: False)
     (reported,) = conn.normalize(ISSUE, "bug-x")[0].events
     assert reported["customer"] is None  # CUST-dddd is HERB's convention, not a team's
-    conn.maps.sources["jira"]["customer_pattern"] = r"\bCUST-\d{4}\b"
+    conn.maps.sources["jira"]["customer_pattern"] = r"\b(CUST-\d{4})\b"
     try:
         (reported,) = conn.normalize(ISSUE, "bug-x")[0].events
         assert reported["customer"] == "CUST-0003"

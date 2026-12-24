@@ -59,8 +59,15 @@ GUIDE = {
     "get_artifact to read it.",
     "graph_query": "- Only if no tool above fits: graph_query with one read-only Cypher query.",
 }
-# The org profile's lines where HERB's differ: no HERB status or competitor conventions (D118)
+# The org profile's lines where HERB's differ: no HERB status or competitor conventions (D118),
+# and what only a team's own tools have: a tracker, wordings matched by a rule, long lists (D149)
 GUIDE_ORG = {
+    "list_issues": "- Issues (bugs) and their status (unresolved, resolved, reopened, "
+    "dismissed), who resolved or dismissed them, the customers affected, counts: list_issues. "
+    "An issue with a ticket is in the team's tracker: tracker_status is what the tracker says, "
+    "status what the tracker and the team's messages say together. When they differ (the "
+    "tracker says done, a customer says it is back), say both. matched_by marks a message "
+    "linked to its issue by wording only: say so when the answer rests on it.",
     "list_prs": "- Pull requests, their status, and what the team decided to do with them "
     "(close, revert, and why): list_prs.",
     "links_shared": "- Links people shared (demos, references): links_shared.",

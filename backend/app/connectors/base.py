@@ -35,6 +35,7 @@ from app.ingest.normalize import Artifact
 CONFIG = REPO_ROOT / "connectors.yaml"
 LABEL = "[synthetic demo"  # every sandbox item starts with this (rule 5)
 PERSONA = re.compile(r"\[synthetic demo[^\]]*\((eid_[0-9a-f]{8})\)\]")
+CUSTOMER = re.compile(r"\bCUST-\d{4}\b")  # how HERB, and so the demo, names a customer
 
 
 class ConnectorError(RuntimeError):
@@ -146,6 +147,17 @@ class Maps:
         if channel and (p := org.channel_products(self.sources).get(channel)):
             return p
         return str(self.source(source).get("product") or self.product)
+
+    def customers(self, source: str, text: str) -> list[str]:
+        """The customers a ticket names, in its title or description: what connectors.yaml's
+        `customer_pattern` finds (its first group when it has one), else HERB's CUST-dddd in
+        the demo and none in org mode (D128, D149)."""
+        given = self.source(source).get("customer_pattern")
+        pattern = re.compile(str(given)) if given else CUSTOMER if is_demo() else None
+        if pattern is None:
+            return []
+        found = (m[1] if pattern.groups else m[0] for m in pattern.finditer(text))
+        return list(dict.fromkeys(name for c in found if (name := (c or "").strip(" \t.,;:"))))
 
     def person(
         self,

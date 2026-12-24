@@ -13,6 +13,7 @@ or spoke in them. Everything else is visible to everyone in the company.
 Derived nodes inherit from their sources (D100): an issue, claim, decision or alert is visible
 only if the viewer may see at least one artifact it was derived from (`derived_sources.cypher`).
 Without that, an issue reported only in a private channel kept its title, status and customers.
+A customer a team's own tickets name (`cust:`, D149) is derived too: visible with one of its issues.
 
 A derived node some of whose sources are hidden keeps its state but loses the words it copied
 from them (`BORROWED`, D147): an issue first reported in a private channel kept that report's
@@ -47,7 +48,7 @@ from app.config import REPO_ROOT
 
 POLICY = REPO_ROOT / "permissions.yaml"
 ARTIFACT_ID = re.compile(r"^(msg|mtg|chat|doc|pr|url):")
-DERIVED_ID = re.compile(r"^(iss|dec|clm|alert):")
+DERIVED_ID = re.compile(r"^(iss|dec|clm|alert|cust):")  # cust: named by a team's own tickets
 AGGREGATES = frozenset(
     {"counts_by_status", "counts_by_kind", "count", "total_ranked", "reopen_count", "size"}
 )

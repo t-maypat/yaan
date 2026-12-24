@@ -13,6 +13,7 @@ import httpx
 import pytest
 
 from app import db, forget, org, retention
+from app.agent import access, tools
 from app.config import get_settings
 from app.connectors import base, runner
 from app.connectors.base import Maps
@@ -29,7 +30,11 @@ people:
 """
 SOURCES = {
     "slack": {"channels": {"support": "bug-support"}, "visibility": "everyone"},
-    "jira": {"channel": "bug-tickets", "visibility": "everyone"},
+    "jira": {
+        "channel": "bug-tickets",
+        "visibility": "everyone",
+        "customer_pattern": r"Customer: ([^\n]+)",
+    },
     "github": {"visibility": "everyone"},
 }
 CACHES = (
@@ -77,9 +82,10 @@ class FakeJira:
         when = dt.datetime.fromtimestamp(self.now if at is None else at, dt.UTC)
         return when.strftime("%Y-%m-%dT%H:%M:%S.000+0000")
 
-    def file(self, key: str, title: str, assignee: str | None = None) -> None:
+    def file(self, key: str, title: str, assignee: str | None = None, text: str = "") -> None:
         self.tickets[key] = {
             "title": title,
+            "text": text,
             "created": self.now,
             "updated": self.now,
             "assignee": assignee,
@@ -128,7 +134,7 @@ class FakeJira:
     def fields(self, t: dict) -> dict:
         return {
             "summary": t["title"],
-            "description": None,
+            "description": t["text"] or None,
             "created": self.stamp(t["created"]),
             "updated": self.stamp(t["updated"]),
             "reporter": user("P1"),
@@ -206,7 +212,7 @@ class World:
         people = org.roster()
         ctx = fold.Context(
             roles={eid: p["role"] for eid, p in people.items()},
-            customers=set(),
+            customers={c["id"] for c in org.customers_named(ticketed)},
             active={"Acme": set(people)},
             prs={},
         )
@@ -301,6 +307,21 @@ def test_a_bug_reported_in_chat_then_filed_is_one_issue(world):
     assert issue["id"] == before  # links and alerts about it still point at it
     assert issue["ticket"] == "jira:OPS-1" and issue["tracker_status"] == "done"
     assert issue["current_status"] == "reopened"  # settled, then reported by name again
+
+
+def test_customers_are_the_ones_the_tracker_names(world):
+    """D149: `customer_pattern` was read and then led nowhere: a team had no customers at all.
+    A ticket makes one, chat finds it by name, and a name only chat gives makes none."""
+    world.jira.file("OPS-1", "Export drops rows", text="Seen since Monday.\nCustomer: Hooli, Inc.")
+    world.rounds()
+    world.say("issue_reported", "Login loops", "'Login loops' for hooli inc and Initech")
+    world.chat[-1]["customer"] = "hooli inc and Initech"
+    titles = {i["id"]: i["title"] for i in world.yaan().values()}
+    linked = {titles[r["issue_id"]]: r["customer_id"] for r in world.rows["link_reported_by"]}
+    hooli = org.customer_id("Hooli Inc")
+    assert linked == {"Export drops rows": hooli, "Login loops": hooli}
+    assert len(world.rows["link_reported_by"]) == 2  # nothing for Initech
+    assert "hooli" not in hooli  # ids go to logs and tombstones: no words in them
 
 
 def test_an_unchanged_ticket_costs_no_more_calls(world):
@@ -433,9 +454,8 @@ def test_a_ticket_keeps_its_key_and_what_the_tracker_says_in_the_graph(org_mode,
         )
 
     def tell(kind: str, a: Artifact, title: str, replace: bool = False) -> None:
-        event = base.structured_event(
-            kind, a, a.text, a.author_eid, issue=title, person=alice, ticket="jira:OPS-1"
-        )
+        about = {"issue": title, "person": alice, "ticket": "jira:OPS-1", "customer": "Hooli"}
+        event = base.structured_event(kind, a, a.text, a.author_eid, **about)
         out = live.ingest_artifact(a, empty_graph, events=[event], replace=replace)
         assert not out["dropped"]
 
@@ -459,3 +479,16 @@ def test_a_ticket_keeps_its_key_and_what_the_tracker_says_in_the_graph(org_mode,
             "tracker": "done",
         }
     ]
+    # the customer it names counts in a ranking, for whoever may read the ticket (D149)
+    hooli = org.customer_id("Hooli")
+    [top] = tools.rank("issues_reported", "Acme", graph=empty_graph)["ranking"]
+    assert (top["id"], top["name"], top["n"]) == (hooli, "Hooli", 1)
+    [issue] = tools.list_issues("Acme", company="hooli", graph=empty_graph)["issues"]
+    assert (issue["ticket"], issue["tracker_status"]) == ("jira:OPS-1", "done")
+    assert access.Access(bob, empty_graph).allowed({hooli}) == {hooli}
+    assert access.Access(bob, empty_graph).allowed({org.customer_id("Initech")}) == set()
+    # and goes with the last ticket that named it
+    forget.forget([message("created", 0, alice, "").id, moved.id], empty_graph)
+    left = db.run_text("MATCH (c:Customer) RETURN count(c) AS n LIMIT 1", graph=empty_graph,
+                       label="customers").rows  # fmt: skip
+    assert left == [{"n": 0}]
