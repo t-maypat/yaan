@@ -15,6 +15,11 @@ Per topic, claims are applied in time order with the §9.4 rules:
 Issue events are decisive by nature (a report, a fix, a dismissal, a reopening); PR intents
 keep the model's flag, since "should we revert?" and "please revert" differ.
 
+A tracker's own events (Jira, Linear: `ticket`, D148) are its record, not a claim: the tracker
+already decided who may move a ticket, so the policy doesn't judge them again. The issue keeps
+what the tracker says (`tracker_status`) beside its state, which people's claims can change too:
+"Jira says done, the customer says it's back" shows both.
+
 `rebuild` turns events into rows for the queries in LOAD_ORDER. Since D101 the events live in
 the graph (events.py) and the fold runs per product (`fold_product`): its context (roles,
 customers, PRs, who works where) is read from the graph too, and `write` compares each derived
@@ -34,7 +39,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any
 
-from app import db, policy
+from app import db, org, policy
 from app.ingest import events as event_store
 from app.ingest import resolve
 from app.ingest.normalize import Artifact
@@ -63,6 +68,7 @@ RESTATES = {(v, "reported") for v in ISSUE_VALUE.values()} | {("to_close", "on_h
 # back, so the claim reopens it and the Sentinel sees a regression. A reassignment refers to
 # "the bug" without naming it and still restates.
 SETTLED = ("resolved", "dismissed")
+TRACKER = {"reported": "open", "reopened": "open", "resolved": "done", "dismissed": "dismissed"}
 _CUST = re.compile(r"CUST-\d+")
 _EID = re.compile(r"eid_[0-9a-f]+")
 
@@ -127,7 +133,7 @@ def rebuild(res: Resolution, ctx: Context) -> tuple[dict[str, list[dict]], dict[
     assigned = assignments(res, ctx)
     finals: dict[str, dict[str, Any]] = {}
     for topic in sorted(topics):
-        claims = sorted(topics[topic], key=lambda e: (e["ts_ms"] or 0, e["artifact_id"]))
+        claims = sorted(topics[topic], key=resolve.when)
         chain = fold_topic(topic, claims, ctx, assigned, rows, stats)
         if chain:
             finals[topic] = chain[-1]
@@ -139,11 +145,18 @@ def rebuild(res: Resolution, ctx: Context) -> tuple[dict[str, list[dict]], dict[
     for e in res.events:
         if e["type"] == "issue_reported" and e.get("issue_id"):
             reports.setdefault(e["issue_id"], e)
+    tracker: dict[str, str] = {}  # each ticket's last state in its own tracker (time order)
+    for e in res.events:
+        if e.get("ticket") and e.get("issue_id"):
+            tracker[e["issue_id"]] = TRACKER[ISSUE_VALUE[e["type"]]]
     for issue in res.issues.values():
         current = assigned.get(issue.id, [(0, None)])[-1][1]
-        rows["upsert_issues"].append(
-            _issue_row(issue, reports.get(issue.id), finals, current, reopens[f"{issue.id}/status"])
+        row = _issue_row(
+            issue, reports.get(issue.id), finals, current, reopens[f"{issue.id}/status"]
         )
+        if issue.ticket:  # only a ticket's row says it, so every other row (and hash) is as it was
+            row |= {"ticket": issue.ticket, "tracker_status": tracker[issue.id]}
+        rows["upsert_issues"].append(row)
         steps = assigned.get(issue.id, [])
         for (start, who), nxt in zip(steps, [*steps[1:], (None, None)], strict=False):
             rows["link_assigned_to"].append(
@@ -298,6 +311,9 @@ def names_issue(e: dict[str, Any]) -> bool:
 def _verdict(kind, e, speaker, target, ctx: Context, assigned) -> policy.Verdict:
     if e["type"] == "issue_reported":
         return policy.Verdict("authorized", "report", "anyone may report an issue")
+    if e.get("ticket"):
+        why = "the tracker recorded it: its own workflow says who may move a ticket"
+        return policy.Verdict("authorized", "tracker", why)
     pr = ctx.prs.get(target) if kind == "pr_action" else None
     facts = policy.Facts(
         speaker=speaker if speaker in ctx.roles else None,
@@ -321,7 +337,7 @@ def assignments(res: Resolution, ctx: Context) -> dict[str, list[tuple[int, str]
     """Per issue, who it was assigned to and from when, in time order: every report or
     reassignment that names a known person (the same person twice in a row counts once)."""
     out: dict[str, list[tuple[int, str]]] = defaultdict(list)
-    for e in sorted(res.events, key=lambda e: (e["ts_ms"] or 0, e["artifact_id"])):
+    for e in sorted(res.events, key=resolve.when):
         who = eid(e.get("person"))
         if e["type"] == "issue_reported" and e.get("issue_id") and who in ctx.roles:
             steps = out[e["issue_id"]]
@@ -580,7 +596,7 @@ def fingerprints(res: Resolution, ctx: Context, product: str) -> tuple[str, dict
     issues = {f"{i.id}/status": i for i in res.issues.values()}
     out = {}
     for topic in groups.keys() | issues.keys():
-        evs = sorted(groups.get(topic, []), key=lambda e: (e["ts_ms"] or 0, e["artifact_id"]))
+        evs = sorted(groups.get(topic, []), key=resolve.when)
         evs = [{k: v for k, v in e.items() if not k.startswith("res_")} for e in evs]
         issue = issues.get(topic)
         doc = None if issue is None else {**vars(issue), "aliases": sorted(issue.aliases)}
@@ -679,8 +695,6 @@ def graph_context(product: str, graph: str | None) -> tuple[Context, list[Artifa
             timeout_ms=30_000,
         )
     ]
-    from app import org
-
     ctx = Context(
         roles=roles,
         customers=customers,
@@ -715,7 +729,7 @@ def fold_product(
     ctx, prs = graph_context(product, graph)
     lap("context")
     prior, retracted = last_pass(product, graph, found, known_at_ms, recall)
-    res = resolve.resolve(found, {product: prs}, prior)
+    res = resolve.resolve(found, {product: prs}, prior, strict=org.active())
     lap("resolve")
     rows, stats = rebuild(res, ctx)
     lap("rebuild")

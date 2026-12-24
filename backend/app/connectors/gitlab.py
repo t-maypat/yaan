@@ -4,7 +4,8 @@ notes out. REST v4, polling, like the GitHub connector.
 In: the project's merge requests updated since the cursor become PR artifacts in the shape
 HERB's PRs have (state, merged, reviews). A merge request's human notes (system notes skipped)
 are its reviews, all `COMMENTED`: GitLab's approvals are a separate endpoint this scaffold
-doesn't read, so no REVIEWED edge carries an approval.
+doesn't read, so no REVIEWED edge carries an approval. When it was closed and reopened comes
+from its state events, when it was merged from the merge request itself (`history`, D148).
 Out: a ticket comment on an issue a sandbox merge request fixes, or any draft aimed at a
 merge request, becomes a note on it (Markdown).
 
@@ -18,6 +19,8 @@ Docs (retrieved 2026-10-18):
   web_url, author)
 - https://docs.gitlab.com/api/notes/ (list and create merge request notes; the note object)
 - https://docs.gitlab.com/api/rest/ (PRIVATE-TOKEN header, URL-encoded project path, paging)
+- https://docs.gitlab.com/api/resource_state_events (retrieved 2026-12-25: who closed or
+  reopened a merge request, and when; empty for one that never was)
 """
 
 from typing import Any
@@ -27,7 +30,7 @@ import httpx
 
 from app import db
 from app.connectors import base, render
-from app.connectors.base import Item, Maps
+from app.connectors.base import ConnectorError, Item, Maps
 from app.connectors.experimental import HttpConnector, to_iso, to_ms
 from app.ingest.normalize import Artifact
 
@@ -96,17 +99,63 @@ class GitLabConnector(HttpConnector):
                 params["updated_after"] = to_iso(since_ms)
             mrs = self._req("GET", f"{self.api}/merge_requests", params=params)
             for mr in mrs:
-                notes = self._req(
-                    "GET",
-                    f"{self.api}/merge_requests/{mr['iid']}/notes",
-                    params={"sort": "asc", "order_by": "created_at", "per_page": 100},
+                items.append(
+                    self.kept.get(str(mr["iid"]), mr["updated_at"], lambda mr=mr: self.read(mr))
                 )
-                items.append(self.normalize(mr, notes))
             if len(mrs) < 50:
+                self.kept.done()
                 return items
             page += 1
 
-    def normalize(self, mr: dict[str, Any], notes: list[dict[str, Any]]) -> Item:
+    def read(self, mr: dict[str, Any]) -> Item:
+        """One merge request with its notes and its history."""
+        notes = self._req(
+            "GET",
+            f"{self.api}/merge_requests/{mr['iid']}/notes",
+            params={"sort": "asc", "order_by": "created_at", "per_page": 100},
+        )
+        return self.normalize(mr, notes, self.history(mr))
+
+    def history(self, mr: dict[str, Any]) -> list[dict[str, Any]] | None:
+        """When the merge request was merged, closed and reopened, and by whom, in time order
+        (D148). None when GitLab doesn't say when it ended: the time is then inferred, and
+        marked so."""
+
+        def step(value: str, at: str, by: dict[str, Any] | None) -> dict[str, Any]:
+            who = self.who(by["username"]) if by else None
+            return {"value": value, "ts_ms": to_ms(at), "by": who}
+
+        out = []
+        try:
+            events = self._req(
+                "GET",
+                f"{self.api}/merge_requests/{mr['iid']}/resource_state_events",
+                params={"per_page": 100},
+            )
+        except ConnectorError as e:
+            if base.not_now(e):
+                raise
+            events = []
+        for e in events:
+            value = {"closed": "closed", "reopened": "open", "opened": "open"}.get(e.get("state"))
+            if value and e.get("created_at"):
+                out.append(step(value, e["created_at"], e.get("user")))
+        out.sort(key=lambda h: h["ts_ms"])
+        if mr["state"] in ("merged", "closed") and (not out or out[-1]["value"] != mr["state"]):
+            merger = mr.get("merge_user") or mr.get("merged_by")
+            at = mr.get(f"{mr['state']}_at")
+            if not at:
+                return None
+            by = merger if mr["state"] == "merged" else mr.get("closed_by")
+            out.append(step(mr["state"], at, by))
+        return out
+
+    def normalize(
+        self,
+        mr: dict[str, Any],
+        notes: list[dict[str, Any]],
+        history: list[dict[str, Any]] | None = None,
+    ) -> Item:
         body = mr.get("description") or ""
         author = self.who((mr.get("author") or {}).get("username"), body)
         created = to_ms(mr["created_at"])
@@ -127,6 +176,7 @@ class GitLabConnector(HttpConnector):
                 "number": mr["iid"],
                 "state": "open" if mr["state"] == "opened" else "closed",
                 "merged": merged,
+                "history": history,
                 "login": author,
                 "synthetic": base.is_demo(),
                 "source": "gitlab",

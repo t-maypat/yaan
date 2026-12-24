@@ -1,0 +1,461 @@
+"""What Yaan says about a ticket or a pull request is what its own tool says (D148).
+
+The real Jira connector, sync round, matcher and fold run against a simulated Jira and clock;
+only the graph writes are replaced (an item's events replace its old ones, as in the live path).
+Then the same facts on the real server (marked db)."""
+
+import datetime as dt
+import re
+import time
+from collections import Counter
+
+import httpx
+import pytest
+
+from app import db, forget, org, retention
+from app.config import get_settings
+from app.connectors import base, runner
+from app.connectors.base import Maps
+from app.connectors.jira import JiraConnector
+from app.ingest import fold, resolve, structural
+from app.ingest.normalize import Artifact
+from app.sentinel import live
+
+PEOPLE = """
+people:
+  - {name: Alice Ng, email: alice@acme.example, role: Software Engineer, accounts: {jira: A1}}
+  - {name: Bob Roy, email: bob@acme.example, role: Software Engineer, accounts: {jira: B1}}
+  - {name: Priya Shah, email: priya@acme.example, role: Product Manager, accounts: {jira: P1}}
+"""
+SOURCES = {
+    "slack": {"channels": {"support": "bug-support"}, "visibility": "everyone"},
+    "jira": {"channel": "bug-tickets", "visibility": "everyone"},
+    "github": {"visibility": "everyone"},
+}
+CACHES = (
+    get_settings,
+    org.roster,
+    org.accounts,
+    org.source_audiences,
+    org.unknown_speakers,
+    org.emails,
+    org.email_domains,
+)
+HOUR = 3600.0
+
+
+@pytest.fixture
+def org_mode(tmp_path, monkeypatch):
+    people = tmp_path / "people.yaml"
+    people.write_text(PEOPLE, encoding="utf-8")
+    monkeypatch.setenv("YAAN_DATA_MODE", "org")
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr(org, "PEOPLE_FILE", people)
+    for cached in CACHES:
+        cached.cache_clear()
+    org._hints.clear()
+    yield tmp_path
+    for cached in CACHES:
+        cached.cache_clear()
+    org._hints.clear()
+
+
+def user(account: str) -> dict:
+    return {"accountId": account, "displayName": account}
+
+
+class FakeJira:
+    """A Jira Cloud project, on a clock of its own: tickets are filed, renamed, moved and
+    commented on, and the REST calls the connector makes read them."""
+
+    def __init__(self) -> None:
+        self.now = dt.datetime(2026, 11, 2, 9, tzinfo=dt.UTC).timestamp()
+        self.tickets: dict[str, dict] = {}
+        self.calls: Counter = Counter()
+
+    def stamp(self, at: float | None = None) -> str:
+        when = dt.datetime.fromtimestamp(self.now if at is None else at, dt.UTC)
+        return when.strftime("%Y-%m-%dT%H:%M:%S.000+0000")
+
+    def file(self, key: str, title: str, assignee: str | None = None) -> None:
+        self.tickets[key] = {
+            "title": title,
+            "created": self.now,
+            "updated": self.now,
+            "assignee": assignee,
+            "log": [],
+            "comments": [],
+        }
+
+    def edit(self, key: str, **fields) -> None:
+        self.tickets[key].update(fields, updated=self.now)
+
+    def move(self, key: str, by: str, old: str = "To Do", new: str = "Done") -> None:
+        t = self.tickets[key]
+        ids = {"To Do": "1", "Done": "3"}
+        change = {"field": "status", "fromString": old, "toString": new}
+        change |= {"from": ids[old], "to": ids[new]}
+        row = {"id": f"{key}{len(t['log'])}", "created": self.stamp(), "author": user(by)}
+        t["log"].append(row | {"items": [change]})
+        t["updated"] = self.now
+
+    def comment(self, key: str, by: str, text: str) -> None:
+        t = self.tickets[key]
+        body = {"type": "paragraph", "content": [{"type": "text", "text": text}]}
+        row = {"id": f"c{len(t['comments'])}", "author": user(by), "body": body}
+        t["comments"].append(row | {"created": self.stamp(), "updated": self.stamp()})
+        t["updated"] = self.now
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        self.calls[path.rsplit("/", 1)[-1]] += 1
+        if path.endswith("/status"):
+            kinds = {"1": "new", "3": "done"}
+            rows = [{"id": i, "statusCategory": {"key": k}} for i, k in kinds.items()]
+            return httpx.Response(200, json=rows)
+        if path.endswith("/search/jql"):
+            minutes = re.search(r'updated >= "-(\d+)m"', request.url.params["jql"])
+            floor = self.now - int(minutes[1]) * 60
+            found = [(k, t) for k, t in self.tickets.items() if t["updated"] >= floor]
+            issues = [{"key": k, "fields": self.fields(t)} for k, t in found]
+            return httpx.Response(200, json={"isLast": True, "issues": issues})
+        ticket = self.tickets[path.split("/")[-2]]
+        if path.endswith("/changelog"):
+            return httpx.Response(200, json={"values": ticket["log"], "total": len(ticket["log"])})
+        rows = ticket["comments"]
+        return httpx.Response(200, json={"comments": rows, "total": len(rows)})
+
+    def fields(self, t: dict) -> dict:
+        return {
+            "summary": t["title"],
+            "description": None,
+            "created": self.stamp(t["created"]),
+            "updated": self.stamp(t["updated"]),
+            "reporter": user("P1"),
+            "assignee": user(t["assignee"]) if t["assignee"] else None,
+            "components": [],
+            "issuetype": {"name": "Bug"},
+        }
+
+
+class World:
+    """Jira, the worker's rounds over it, and what Yaan makes of the events they bring."""
+
+    def __init__(self, monkeypatch) -> None:
+        self.jira = FakeJira()
+        self.events: dict[str, list[dict]] = {}  # artifact id -> its events now
+        self.writes: Counter = Counter()
+        self.chat: list[dict] = []
+        maps = Maps(product="Acme", default_person=None, sources=SOURCES)
+        client = httpx.Client(
+            base_url="https://acme.atlassian.net", transport=httpx.MockTransport(self.jira.handle)
+        )
+        self.connector = JiraConnector("", "", "", "OPS", "yaan_org", maps=maps, client=client)
+        monkeypatch.setattr(time, "time", lambda: self.jira.now)
+        monkeypatch.setattr(live, "ingest_batch", self.ingest)
+        monkeypatch.setattr(live, "present_ids", lambda graph, ids: set(ids) & set(self.events))
+        monkeypatch.setattr(forget, "blocked", lambda artifacts, graph: {})
+        monkeypatch.setattr(runner, "prepare", lambda graph, connectors=None: {})
+        monkeypatch.setattr(runner, "deliver", lambda connectors, graph: ([], []))
+        monkeypatch.setattr(live, "derive_if_due", lambda graph: None)
+        monkeypatch.setattr(live, "algorithms_if_due", lambda graph: None)
+        monkeypatch.setattr(retention, "run_if_due", lambda graph: None)
+        channel = {"id": "bug-tickets", "name": "bug-tickets", "kind": "bug"}
+        found = type("R", (), {"rows": [channel]})
+        monkeypatch.setattr(db, "run", lambda name, params=None, **k: found)
+
+    def ingest(self, items, graph=None, workers=1):
+        for a, events, _ in items:
+            self.writes[a.id] += 1
+            self.events[a.id] = events or []
+        return [{"alerts": [], "freshness_lag_ms": 1, "stages_ms": {}} for _ in items]
+
+    def rounds(self, seconds: float = 60, every: float = 30) -> None:
+        for _ in range(max(1, int(seconds // every))):
+            self.jira.now += every
+            report = runner.sync([self.connector], "yaan_org")
+            assert not report["waiting"] and not report["dead"], report
+
+    def wait(self, hours: float) -> None:
+        self.jira.now += hours * HOUR
+
+    def say(self, kind: str, issue: str, words: str, by: str = "alice@acme.example") -> None:
+        """Someone says it in chat; the event is what extraction makes of the message."""
+        n = len(self.chat)
+        self.chat.append(
+            {
+                "type": kind,
+                "issue": issue,
+                "quote": words,
+                "speaker": org.eid_for(by),
+                "artifact_id": f"msg:slack-{n}",
+                "id": f"evt:chat-{n}",
+                "ts_ms": int(self.jira.now * 1000),
+                "product": "Acme",
+                "channel": "bug-support",
+                "confidence": 0.9,
+            }
+        )
+
+    def yaan(self) -> dict[str, dict]:
+        """Every issue as the fold writes it, by its id."""
+        ticketed = [
+            {**e, "id": f"{aid}#{n}"} for aid, es in self.events.items() for n, e in enumerate(es)
+        ]
+        res = resolve.resolve([*ticketed, *self.chat], {}, strict=True)
+        people = org.roster()
+        ctx = fold.Context(
+            roles={eid: p["role"] for eid, p in people.items()},
+            customers=set(),
+            active={"Acme": set(people)},
+            prs={},
+        )
+        self.rows, _ = fold.rebuild(res, ctx)
+        return {i["id"]: i for i in self.rows["upsert_issues"]}
+
+
+@pytest.fixture
+def world(org_mode, monkeypatch):
+    return World(monkeypatch)
+
+
+OPS_1 = "iss:Acme:jira-OPS-1"
+
+
+def test_whoever_closes_a_ticket_in_jira_closes_it(world):
+    """A teammate who is not the assignee moved it to Done. Jira allowed it, so it is done: no
+    policy refuses it, and nobody gets a conflict alert."""
+    world.jira.file("OPS-1", "Export drops rows", assignee="A1")
+    world.rounds()
+    world.wait(72)
+    world.jira.move("OPS-1", by="B1")
+    world.rounds()
+    issue = world.yaan()[OPS_1]
+    assert (issue["current_status"], issue["tracker_status"]) == ("resolved", "done")
+    assert world.rows["link_conflicts_with"] == []
+    [done] = [c for c in world.rows["upsert_claims"] if c["value"] == "resolved"]
+    assert (done["authority"], done["authority_rule"]) == ("authorized", "tracker")
+
+
+def test_a_renamed_or_reassigned_ticket_is_still_itself(world):
+    world.jira.file("OPS-1", "Timeouts", assignee="A1")
+    world.rounds()
+    world.wait(1)
+    world.jira.edit("OPS-1", title="Search p99 above 8 s for large tenants", assignee="B1")
+    world.rounds()
+    world.wait(3)
+    world.jira.move("OPS-1", by="B1")
+    world.rounds()
+    [issue] = world.yaan().values()  # one issue, not one per title
+    assert issue["title"] == "Search p99 above 8 s for large tenants"
+    assert issue["current_status"] == "resolved"
+    assert issue["current_assignee"] == org.eid_for("bob@acme.example")
+
+
+def test_tickets_that_share_a_title_are_separate(world):
+    world.jira.file("OPS-1", "Login fails", assignee="A1")
+    world.wait(1)
+    world.jira.file("OPS-2", "Login fails", assignee="B1")
+    world.jira.move("OPS-1", by="A1")
+    world.rounds()
+    found = world.yaan()
+    assert found[OPS_1]["current_status"] == "resolved"
+    assert found["iss:Acme:jira-OPS-2"]["current_status"] == "reported"
+    assert all(i["reopen_count"] == 0 for i in found.values())  # filed, not "back again"
+
+
+def test_a_reopened_ticket_is_open_again(world):
+    world.jira.file("OPS-1", "Export drops rows")
+    world.wait(1)
+    world.jira.move("OPS-1", by="A1")
+    world.wait(1)
+    world.jira.move("OPS-1", by="P1", old="Done", new="To Do")
+    world.rounds()
+    issue = world.yaan()[OPS_1]
+    assert (issue["current_status"], issue["tracker_status"]) == ("reopened", "open")
+
+
+def test_chat_about_a_ticket_finds_it_by_key_and_both_states_show(world):
+    world.jira.file("OPS-1", "Export drops rows", assignee="A1")
+    world.jira.file("OPS-7", "Import drops rows", assignee="A1")
+    world.rounds()
+    world.wait(1)
+    world.say("issue_resolved", "OPS-1", "OPS-1 is fixed on main")
+    found = world.yaan()
+    assert set(found) == {OPS_1, "iss:Acme:jira-OPS-7"}  # no issue called "OPS-1"
+    assert found[OPS_1]["current_status"] == "resolved"  # what the team says
+    assert found[OPS_1]["tracker_status"] == "open"  # what Jira says: nobody moved it yet
+    assert found["iss:Acme:jira-OPS-7"]["current_status"] == "reported"
+
+
+def test_a_bug_reported_in_chat_then_filed_is_one_issue(world):
+    world.say("issue_reported", "Slow export", "We have a 'Slow export' bug", "bob@acme.example")
+    [before] = world.yaan()
+    world.wait(1)
+    world.jira.file("OPS-1", "Slow export", assignee="A1")
+    world.wait(1)
+    world.jira.move("OPS-1", by="A1")
+    world.rounds()
+    world.say("issue_reported", "slow export", "customers hit the slow export bug")
+    [issue] = world.yaan().values()
+    assert issue["id"] == before  # links and alerts about it still point at it
+    assert issue["ticket"] == "jira:OPS-1" and issue["tracker_status"] == "done"
+    assert issue["current_status"] == "reopened"  # settled, then reported by name again
+
+
+def test_an_unchanged_ticket_costs_no_more_calls(world):
+    """The window overlaps by an hour, so each round's list holds what the last ones held: its
+    comments and history are read once, not every 30 seconds."""
+    world.jira.file("OPS-1", "Slow dashboard", assignee="A1")
+    for n in range(20):
+        world.wait(0.1)
+        world.jira.comment("OPS-1", "A1", f"note {n}")
+    world.rounds()
+    world.jira.calls.clear()
+    world.rounds(30 * 60)
+    assert world.jira.calls == {"jql": 60}
+
+
+# --- pull requests ---------------------------------------------------------------------------
+DAY = 86_400_000
+
+
+def pull(history, *, merged=False, state="open", reviews=()) -> Artifact:
+    return Artifact(
+        id="pr:github-acme-app-7",
+        kind="pr",
+        product_hint="Acme",
+        ts_ms=DAY,
+        ts_iso="1970-01-02T00:00:00Z",
+        author_eid=org.eid_for("alice@acme.example"),
+        title="Retry failed webhooks",
+        text="Adds a retry with backoff.",
+        url="https://github.com/acme/app/pull/7",
+        raw_ref="github:acme/app#7",
+        meta={
+            "repo": "acme/app",
+            "number": 7,
+            "state": state,
+            "merged": merged,
+            "history": history,
+            "reviews": [
+                {
+                    "state": s,
+                    "login": "bob",
+                    "reviewer_eid": org.eid_for("bob@acme.example"),
+                    "comment": "",
+                    "ts_ms": at,
+                    "ts_iso": "x",
+                }
+                for s, at in reviews
+            ],
+        },
+    )
+
+
+def steps(pr: Artifact) -> list[tuple]:
+    return [(d["value"], d["valid_from_ms"] // DAY, d["ts_inferred"]) for d in
+            structural.pr_status_chain(pr)]  # fmt: skip
+
+
+def test_a_pull_request_is_merged_when_it_was_merged(org_mode):
+    """Approved on day 3, merged on day 20: it was not merged on day 3."""
+    merge = {"value": "merged", "ts_ms": 20 * DAY, "by": "eid_x"}
+    approved = [("APPROVED", 3 * DAY)]
+    known = pull([merge], merged=True, state="closed", reviews=approved)
+    assert steps(known) == [("open", 1, False), ("approved", 3, False), ("merged", 20, False)]
+    assert structural.pr_status_chain(known)[-1]["_who"] == "eid_x"
+    guessed = pull(None, merged=True, state="closed", reviews=approved)  # HERB says no time
+    assert steps(guessed)[-1] == ("merged", 3, True)
+
+
+def test_a_pull_request_closed_and_reopened_keeps_both_and_a_late_review_changes_nothing(org_mode):
+    history = [
+        {"value": "closed", "ts_ms": 4 * DAY, "by": None},
+        {"value": "open", "ts_ms": 6 * DAY, "by": None},
+        {"value": "merged", "ts_ms": 9 * DAY, "by": None},
+    ]
+    late = [("APPROVED", 8 * DAY), ("CHANGES_REQUESTED", 12 * DAY)]
+    assert [s[:2] for s in steps(pull(history, merged=True, state="closed", reviews=late))] == [
+        ("open", 1),
+        ("closed", 4),
+        ("open", 6),
+        ("approved", 8),
+        ("merged", 9),
+    ]
+
+
+# --- on the real server ----------------------------------------------------------------------
+@pytest.mark.db
+@pytest.mark.model
+def test_a_pull_request_read_again_keeps_only_the_states_its_record_gives(org_mode, empty_graph):
+    org.prepare(empty_graph, "Acme", SOURCES)
+    approved = [("APPROVED", 3 * DAY)]
+    live.ingest_artifact(pull(None, merged=True, state="closed", reviews=approved), empty_graph)
+
+    def states():
+        return db.run_text(
+            "MATCH (d:Decision {topic: 'pr:github-acme-app-7/status'}) RETURN d.value AS value,"
+            " d.valid_from_ms AS since, d.valid_to_ms AS until ORDER BY since LIMIT 10",
+            label="states",
+            graph=empty_graph,
+        ).rows
+
+    assert [(s["value"], s["since"]) for s in states()][-1] == ("merged", 3 * DAY + 1)  # a guess
+    merge = {"value": "merged", "ts_ms": 20 * DAY, "by": org.eid_for("bob@acme.example")}
+    again = pull([merge], merged=True, state="closed", reviews=approved)
+    live.ingest_artifact(again, empty_graph, replace=True)
+    assert states() == [
+        {"value": "open", "since": DAY, "until": 3 * DAY},
+        {"value": "approved", "since": 3 * DAY, "until": 20 * DAY},
+        {"value": "merged", "since": 20 * DAY, "until": None},
+    ]
+
+
+@pytest.mark.db
+@pytest.mark.model
+def test_a_ticket_keeps_its_key_and_what_the_tracker_says_in_the_graph(org_mode, empty_graph):
+    org.prepare(empty_graph, "Acme", SOURCES)
+    alice, bob = org.eid_for("alice@acme.example"), org.eid_for("bob@acme.example")
+
+    def message(part: str, ts: int, by: str, text: str) -> Artifact:
+        return Artifact(
+            id=base.synthetic_id("msg", "jira", f"OPS-1-{part}"),
+            kind="message",
+            product_hint="Acme",
+            channel_id="bug-tickets",
+            ts_ms=ts,
+            ts_iso="1970-01-02T00:00:00Z",
+            author_eid=by,
+            text=text,
+            raw_ref=f"jira:OPS-1:{part}",
+            meta={"channel_name": "bug-tickets"},
+        )
+
+    def tell(kind: str, a: Artifact, title: str, replace: bool = False) -> None:
+        event = base.structured_event(
+            kind, a, a.text, a.author_eid, issue=title, person=alice, ticket="jira:OPS-1"
+        )
+        out = live.ingest_artifact(a, empty_graph, events=[event], replace=replace)
+        assert not out["dropped"]
+
+    tell("issue_reported", message("created", DAY, alice, "Jira OPS-1 'Timeouts'"), "Timeouts")
+    renamed = message("created", DAY, alice, "Jira OPS-1 'Search is slow'")
+    tell("issue_reported", renamed, "Search is slow", replace=True)
+    moved = message("change-1", 2 * DAY, bob, "Jira OPS-1 'Search is slow' moved to Done")
+    tell("issue_resolved", moved, "Search is slow")
+    rows = db.run_text(
+        "MATCH (i:Issue) RETURN i.id AS id, i.title AS title, i.ticket AS ticket,"
+        " i.current_status AS status, i.tracker_status AS tracker ORDER BY id LIMIT 5",
+        label="issues",
+        graph=empty_graph,
+    ).rows
+    assert rows == [
+        {
+            "id": OPS_1,
+            "title": "Search is slow",
+            "ticket": "jira:OPS-1",
+            "status": "resolved",
+            "tracker": "done",
+        }
+    ]

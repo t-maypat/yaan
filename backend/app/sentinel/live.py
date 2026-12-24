@@ -314,6 +314,10 @@ def _write_one(p: dict[str, Any], graph: str) -> None:
     if not org.active():  # HERB's product carries codenames; an org's is created here if new
         rows["upsert_products"] = []
     structural.load(rows, graph)
+    if again and a.kind == "pr":  # the states its record no longer gives go (D148)
+        keep = [r["id"] for r in rows["upsert_decisions"]]
+        gone = {"topic": f"{a.id}/status", "keep": keep}
+        db.run("clear_pr_states", gone, graph=graph, readonly=False)
     stages["s2_structural"] = _ms(t)
 
     t = time.perf_counter()

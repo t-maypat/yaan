@@ -5,7 +5,7 @@ Every query Yaan runs is one parameterized statement in its own file under [`bac
 FalkorDB features these queries rely on: Cypher over a property graph, range indexes on ids, a full-text index (English stemming) and an HNSW vector index on chunks, native `algo.pageRank`, `algo.betweenness`, `algo.labelPropagation` and `shortestPath`, `GRAPH.RO_QUERY` with a read-only ACL user, per-query timeouts, and `GRAPH.COPY` for the resettable demo graph.
 
 <!-- queries -->
-253 queries, one parameterized statement per file in [`backend/queries/`](../backend/queries/), each with a fixture test.
+254 queries, one parameterized statement per file in [`backend/queries/`](../backend/queries/), each with a fixture test.
 
 **Schema (indexes, applied and verified by `yaan schema`)** (1)
 
@@ -36,7 +36,7 @@ FalkorDB features these queries rely on: Cypher over a property graph, range ind
 | [`health_spoke_in.cypher`](../backend/queries/health_spoke_in.cypher) | resolved meeting speakers per resolution method (S10) |
 | [`health_unverified.cypher`](../backend/queries/health_unverified.cypher) | status changes applied though the speaker's authority is unknown (no role or authority in people.yaml), per product: who to list in people.yaml (D117) |
 
-**Writes: ingestion, linking, the fold, derived layers, the Sentinel** (112)
+**Writes: ingestion, linking, the fold, derived layers, the Sentinel** (113)
 
 | Query | Purpose |
 |---|---|
@@ -50,6 +50,7 @@ FalkorDB features these queries rely on: Cypher over a property graph, range ind
 | [`clear_issue_fixes.cypher`](../backend/queries/clear_issue_fixes.cypher) | the FIXES edges into a changed issue (the fold owns them, though they start at the PR), removed before the fold links them again (D101) |
 | [`clear_member_of.cypher`](../backend/queries/clear_member_of.cypher) | people.yaml moved someone to another team, or out of any: their other MEMBER_OF edges go (team_id '' = none) (F4, D127) |
 | [`clear_pr_actions.cypher`](../backend/queries/clear_pr_actions.cypher) | a product's PRs whose stated action the fold no longer derives lose it (D101) |
+| [`clear_pr_states.cypher`](../backend/queries/clear_pr_states.cypher) | a pull request read again: the states its record no longer gives (a merge dated by an earlier guess, a closing a newer history places elsewhere) go, as the fold removes what it no longer derives (D148) |
 | [`clear_product_resolutions.cypher`](../backend/queries/clear_product_resolutions.cypher) | forget or erase rewrote a product's events: drop up to $limit of their stored resolutions per call, so the next fold resolves everything afresh (D129) |
 | [`clear_similar_precedents.cypher`](../backend/queries/clear_similar_precedents.cypher) | remove the similarity PRECEDENT_FOR edges an earlier rebuild left (written before run $run), after this one wrote its own: readers never see none (D112); precedents written by approvals (11.4) carry no basis and stay |
 | [`clear_stale_expertise_edges.cypher`](../backend/queries/clear_stale_expertise_edges.cypher) | the IN_AREA and KNOWS edges into a kept Area that this rebuild (run $run) didn't write: a person who no longer knows it, an issue moved to another area (D112) |
@@ -138,8 +139,8 @@ FalkorDB features these queries rely on: Cypher over a property graph, range ind
 | [`upsert_dead_letters.cypher`](../backend/queries/upsert_dead_letters.cypher) | items a connector couldn't ingest, with the reason and the item itself so `yaan connectors retry` can replay them (H1, D107) |
 | [`upsert_decisions.cypher`](../backend/queries/upsert_decisions.cypher) | decision nodes (one per state in a topic's chain); an extracted one carries its product and its creating event's observed_ms, a structural one keeps when it was first seen (D101) |
 | [`upsert_docs.cypher`](../backend/queries/upsert_docs.cypher) | document artifacts, with type and version |
-| [`upsert_events.cypher`](../backend/queries/upsert_events.cypher) | verified events, the derived layer's system of record (D101): immutable; observed_ms is when Yaan first learned one, and an event asserted again after a retraction is live again |
-| [`upsert_issues.cypher`](../backend/queries/upsert_issues.cypher) | canonical Issue nodes from extracted reports, keyed by normalized title (S7, D049); status from the fold |
+| [`upsert_events.cypher`](../backend/queries/upsert_events.cypher) | verified events, the derived layer's system of record (D101): immutable; observed_ms is when Yaan first learned one, and an event asserted again after a retraction is live again; a tracker's event names its ticket (D148) |
+| [`upsert_issues.cypher`](../backend/queries/upsert_issues.cypher) | canonical Issue nodes from extracted reports, keyed by normalized title (S7, D049) or by their tracker's ticket, with what the tracker says of it (D148); status from the fold |
 | [`upsert_knows.cypher`](../backend/queries/upsert_knows.cypher) | (Person)-[:KNOWS {doa_abs, doa_norm, author, deliveries, first, discussion, score, first_ms, last_ms, refs}]->(Area): degree-of-authorship expertise with recency (10.2, §9.7) |
 | [`upsert_links.cypher`](../backend/queries/upsert_links.cypher) | shared link artifacts, one per address (D023) |
 | [`upsert_meeting_chats.cypher`](../backend/queries/upsert_meeting_chats.cypher) | meeting chat artifacts |

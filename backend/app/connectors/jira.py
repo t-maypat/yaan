@@ -10,6 +10,8 @@ deterministic events, so no LLM reads them (the live path still checks every quo
   workflow and language (D128); the English status names are the fallback when the categories
   can't be read;
 - a comment -> a message the extractor reads like any other ("it broke again").
+Every event carries its ticket's key, which is the issue's identity: a title may be shared, and
+may change (D148). Jira decided who may move a ticket, so its changes are facts, not claims.
 Org mode (D128): a ticket names a customer only by the `customer_pattern` connectors.yaml gives
 (HERB's CUST-dddd is the demo's), and `issue_types` (e.g. [Bug, Incident]) limits which tickets
 are issues; the others come in as plain messages, with no status events.
@@ -117,6 +119,7 @@ class JiraConnector:
         self.channel = self.maps.source("jira").get("channel")
         self._own: str | None = None
         self._done: dict[str, bool] | None = None  # status id -> in the "done" category
+        self.kept = base.Kept()  # the window overlaps by an hour: most of it is unchanged
         self.http = client or httpx.Client(
             base_url=base_url.rstrip("/"),
             auth=(email, token),
@@ -209,9 +212,14 @@ class JiraConnector:
                 params["nextPageToken"] = token
             page = self._req("GET", "/rest/api/3/search/jql", params=params)
             for issue in page.get("issues", []):
-                items.extend(self.normalize(issue, channel_name))
+                items += self.kept.get(
+                    issue["key"],
+                    issue["fields"].get("updated"),
+                    lambda issue=issue: self.normalize(issue, channel_name),
+                )
             token = page.get("nextPageToken")
             if page.get("isLast", True) or not token:
+                self.kept.done()
                 return items
 
     def done_statuses(self) -> dict[str, bool]:
@@ -230,8 +238,9 @@ class JiraConnector:
         return self._done
 
     def customer_pattern(self) -> re.Pattern[str] | None:
-        """How a ticket names a customer: connectors.yaml's `customer_pattern`, else HERB's
-        CUST-dddd in the demo and none in org mode (D128)."""
+        """How a ticket names a customer, in its title or description: connectors.yaml's
+        `customer_pattern` (its first group when it has one), else HERB's CUST-dddd in the demo
+        and none in org mode (D128)."""
         given = self.maps.source("jira").get("customer_pattern")
         if given:
             return re.compile(str(given))
@@ -297,9 +306,11 @@ class JiraConnector:
         )
         component = (f.get("components") or [{}])[0].get("name") if f.get("components") else None
         pattern = self.customer_pattern()
-        customers = pattern.findall(description) if pattern else []
+        named = pattern.finditer(f"{title}\n{description}") if pattern else ()
+        customers = list(dict.fromkeys(c for m in named if (c := m[1] if m.re.groups else m[0])))
         tracked = self.is_issue(f)
         created = ms(f["created"])
+        ticket = f"jira:{key}"
         head = f"Jira {key} '{title}'" + (f" (component: {component})" if component else "")
         text = (
             f"{description}\n{head} reported"
@@ -318,9 +329,12 @@ class JiraConnector:
                 component=component,
                 customer=", ".join(customers) or None,
                 person=assignee,
+                ticket=ticket,
             )
         ]
-        items = [Item(a, updated_ms=created, events=events if tracked else [])]
+        # its version is the ticket's last change, so a new title, assignee or component comes in
+        version = max(created, ms(f.get("updated") or f["created"]))
+        items = [Item(a, updated_ms=version, events=events if tracked else [])]
         comments = self._paged(f"/rest/api/3/issue/{key}/comment")
         # PR links the ticket itself gives, in time order: a resolution names the latest one
         mentions = [(created, u) for u in PR_URL.findall(description)]
@@ -359,7 +373,7 @@ class JiraConnector:
                 body = f"{base.tag()}{line} by @{who}" + (f", fixed by {fix[0]}." if fix else ".")
                 b = self._artifact(key, f"change-{h['id']}", stamp, who, body, channel_name)
                 event = base.structured_event(
-                    kind, b, line, who, issue=title, pr=fix[0] if fix else None
+                    kind, b, line, who, issue=title, pr=fix[0] if fix else None, ticket=ticket
                 )
                 items.append(Item(b, updated_ms=stamp, events=[event]))
         for c in comments:

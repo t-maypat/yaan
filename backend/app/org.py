@@ -647,11 +647,13 @@ def set_teams(graph: str, people: list[dict[str, Any]]) -> int:
 
 
 def people_in(artifact) -> list[str]:
-    """The people one artifact involves: its author, reviewers, participants and @mentions."""
+    """The people one artifact involves: its author, reviewers, participants, @mentions, and
+    who merged, closed or reopened a pull request."""
     from app.ingest.linker import EID as MENTION
 
     meta = artifact.meta or {}
     found = [artifact.author_eid, *artifact.participants]
     found += [r.get("reviewer_eid") for r in meta.get("reviews") or []]
+    found += [h.get("by") for h in meta.get("history") or []]
     found += MENTION.findall(artifact.text or "")
     return [e for e in dict.fromkeys(found) if e]

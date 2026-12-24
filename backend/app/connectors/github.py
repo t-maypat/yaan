@@ -4,7 +4,8 @@ so nothing needs a webhook URL.
 In: the sandbox repo's pull requests changed since the cursor, each with its reviews, become
 live PR artifacts of the mapped product, in the same shape HERB's PRs have (state, merged,
 reviews with reviewer ids), so the structural layer builds the PR's status chain and REVIEWED
-edges, and the fold links FIXES when a ticket names the PR.
+edges, and the fold links FIXES when a ticket names the PR. When it was merged, closed or
+reopened, and by whom, comes from GitHub's own events (`history`, D148), never from a guess.
 Out: a ticket comment on an issue a sandbox PR fixes, or any draft aimed at a sandbox PR,
 becomes a comment on that PR.
 """
@@ -20,6 +21,8 @@ from app.connectors.base import ConnectorError, Item, Maps
 from app.ingest.normalize import Artifact
 
 API = "https://api.github.com"
+STATES = {"merged": "merged", "closed": "closed", "reopened": "open"}  # issue event -> status
+WITH_THE_MERGE_MS = 5_000  # GitHub also closes a pull request as it merges it
 
 
 def ms(iso: str | None) -> int | None:
@@ -46,6 +49,7 @@ class GitHubConnector:
         # conditional requests (D132): GitHub answers 304 for an unchanged list, and a 304
         # doesn't count against the rate limit. url -> (ETag, the body it stood for)
         self._etags: dict[str, tuple[str, Any]] = {}
+        self.kept = base.Kept()  # each PR with its reviews and history, by its last update
         self.maps = maps or base.maps()
         self.http = client or httpx.Client(
             base_url=API,
@@ -71,7 +75,9 @@ class GitHubConnector:
                 message = r.text[:300]
             raise base.http_error("GitHub", "GET", path, r, message)
         body = r.json()
-        if etag := r.headers.get("etag"):
+        # the list every round asks for; a PR's own reviews and events are asked for only when
+        # it changed, so remembering each one's would only fill the memory
+        if (etag := r.headers.get("etag")) and path.endswith("/pulls"):
             self._etags[key] = (etag, body)
         return body
 
@@ -103,20 +109,59 @@ class GitHubConnector:
             )
             fresh = [p for p in prs if (ms(p["updated_at"]) or 0) > since_ms]
             for p in fresh:
-                items.append(self.normalize(p, self.reviews(p["number"])))
+                items.append(
+                    self.kept.get(
+                        str(p["number"]),
+                        p["updated_at"],
+                        lambda p=p: self.normalize(
+                            p, self.reviews(p["number"]), self.history(p)
+                        ),
+                    )
+                )
             if len(fresh) < len(prs) or len(prs) < 50:  # sorted by update: the rest is older
+                self.kept.done()
                 return items
             page += 1
 
-    def reviews(self, number: int) -> list[dict[str, Any]]:
-        """Every review of a PR (the first 100 only, before D132)."""
-        out, page = [], 1
+    def pages(self, path: str) -> list[dict[str, Any]]:
+        """Every row of a paged list."""
+        out: list[dict[str, Any]] = []
+        page = 1
         while True:
-            found = self._get(f"/repos/{self.repo}/pulls/{number}/reviews", per_page=100, page=page)
+            found = self._get(path, per_page=100, page=page)
             out += found
             if len(found) < 100:
                 return out
             page += 1
+
+    def reviews(self, number: int) -> list[dict[str, Any]]:
+        """Every review of a PR (the first 100 only, before D132)."""
+        return self.pages(f"/repos/{self.repo}/pulls/{number}/reviews")
+
+    def history(self, pr: dict[str, Any]) -> list[dict[str, Any]]:
+        """When the PR was merged, closed and reopened, and by whom, in time order. A token that
+        may not read the PR's events still gives its merge or closing time."""
+        merged, closed = ms(pr.get("merged_at")), ms(pr.get("closed_at"))
+        last = ("merged", merged) if merged else ("closed", closed) if closed else None
+        said = [{"value": last[0], "ts_ms": last[1], "by": None}] if last else []
+        try:
+            events = self.pages(f"/repos/{self.repo}/issues/{pr['number']}/events")
+        except ConnectorError as e:
+            if base.not_now(e):
+                raise
+            return said
+        out = []
+        for e in events:
+            value, at = STATES.get(e.get("event") or ""), ms(e.get("created_at"))
+            if not value or at is None:
+                continue
+            if value == "closed" and merged and at >= merged - WITH_THE_MERGE_MS:
+                continue
+            actor = (e.get("actor") or {}).get("login")
+            out.append({"value": value, "ts_ms": at, "by": self.who(actor) if actor else None})
+        if merged and not any(h["value"] == "merged" for h in out):
+            out += said
+        return sorted(out, key=lambda h: h["ts_ms"]) or said
 
     def synced(self) -> bool:
         return org.active() and self.maps.source("github").get("visibility") == "synced"
@@ -141,7 +186,12 @@ class GitHubConnector:
             page += 1
         org.set_synced(self.graph, key, False, [self.who(login) for login in logins])
 
-    def normalize(self, pr: dict[str, Any], reviews: list[dict[str, Any]]) -> Item:
+    def normalize(
+        self,
+        pr: dict[str, Any],
+        reviews: list[dict[str, Any]],
+        history: list[dict[str, Any]] | None = None,
+    ) -> Item:
         body = pr.get("body") or ""
         login = (pr.get("user") or {}).get("login")
         author = self.who(login, body)
@@ -162,6 +212,7 @@ class GitHubConnector:
                 "number": pr["number"],
                 "state": pr["state"],
                 "merged": bool(pr.get("merged_at")),
+                "history": history,
                 "login": author,
                 "synthetic": base.is_demo(),
                 "source": "github",

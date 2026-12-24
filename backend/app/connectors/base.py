@@ -21,6 +21,7 @@ its people.yaml entry, or to a person registered on first sight, never to a stan
 
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any, Protocol
@@ -38,6 +39,8 @@ PERSONA = re.compile(r"\[synthetic demo[^\]]*\((eid_[0-9a-f]{8})\)\]")
 
 class ConnectorError(RuntimeError):
     """A connector can't run: missing token or map, or the source refused a call."""
+
+    status: int | None = None  # the HTTP status it refused with, when it answered
 
 
 class RateLimited(ConnectorError):
@@ -65,7 +68,38 @@ def http_error(tool: str, method: str, path: str, r: Any, detail: str | None = N
             wait = max(1.0, float(r.headers["x-ratelimit-reset"]) - time.time())
         elif r.status_code == 429:
             wait = 60.0
-    return RateLimited(message, wait) if wait is not None else ConnectorError(message)
+    error = RateLimited(message, wait) if wait is not None else ConnectorError(message)
+    error.status = r.status_code
+    return error
+
+
+def not_now(e: ConnectorError) -> bool:
+    """The tool may answer later (a rate limit, an outage of its own), so the read as a whole
+    waits. Any other refusal of a detail (no permission, a version without it) won't change:
+    the read goes on without it (D148)."""
+    later = isinstance(e, RateLimited) or e.status == 429 or (e.status or 0) >= 500
+    return later or "RATELIMITED" in str(e)  # how Linear says it, with a 400
+
+
+class Kept:
+    """What a read fetched for each item, by the item's version (D148). An unchanged item is not
+    asked about again, and a read stopped halfway (a rate limit) goes on from there: starting
+    over, a big first read would hit the same limit every time and never finish."""
+
+    def __init__(self) -> None:
+        self._have: dict[str, tuple[Any, Any]] = {}
+        self._now: dict[str, tuple[Any, Any]] = {}
+
+    def get(self, key: str, version: Any, fetch: Callable[[], Any]) -> Any:
+        hit = self._have.get(key)
+        if hit is None or hit[0] != version:
+            hit = self._have[key] = (version, fetch())
+        self._now[key] = hit
+        return hit[1]
+
+    def done(self) -> None:
+        """A whole read succeeded: only what it returned is worth keeping."""
+        self._have, self._now = self._now, {}
 
 
 @dataclass
@@ -211,6 +245,7 @@ def structured_event(
         "speaker": speaker,
         "start": max(start, 0),
         "end": max(start, 0) + len(quote),
+        "ticket": fields.get("ticket"),  # "jira:OPS-101": the issue is this ticket (D148)
     }
 
 

@@ -38,12 +38,13 @@ class HttpConnector:
         self.graph = graph
         self.maps = maps or base.maps()
         self.http = client
+        self.kept = base.Kept()
         self.channel: str | None = self.maps.source(self.name).get("channel")
 
     def _req(self, method: str, path: str, *, text: bool = False, **kw: Any) -> Any:
         r = self.http.request(method, path, **kw)
-        if r.status_code >= 400:  # loud, with the vendor's message
-            raise ConnectorError(f"{self.label} {method} {path}: {r.status_code} {r.text[:300]}")
+        if r.status_code >= 400:  # loud, with the vendor's message (and when to come back)
+            raise base.http_error(self.label, method, path, r)
         return r.text if text else r.json()
 
     def channel_name(self, channel: str | None = None) -> str:

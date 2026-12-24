@@ -3,10 +3,12 @@
 Linear states a ticket's facts outright, so like Jira each issue becomes messages in the bug
 channel `connectors.yaml` maps (`linear.channel`), with deterministic events and no LLM:
 - the issue's creation -> `issue_reported` (title, customer ids in the description, assignee);
-- a state of type completed -> `issue_resolved`; canceled or duplicate -> `issue_dismissed`
-  (stamped with the issue's completedAt / canceledAt; Linear's issue history, which would give
-  who moved it and every reopening, is not read);
+- a move into a state of type completed -> `issue_resolved`, canceled or duplicate ->
+  `issue_dismissed`, out of those -> `issue_reopened`: each at its time and by whoever made it,
+  from the issue's history (D148). An automation has no name there: the assignee stands for it.
+  Where the history can't be read, only the current state counts (completedAt / canceledAt);
 - a comment -> a message the extractor reads like any other.
+Every event carries the issue's key, which is its identity here (D148, like Jira's).
 Out: a ticket comment on an issue a Linear issue reported, or any draft aimed at one of its
 messages, becomes a comment on the issue (rendered as Markdown, which Linear comments take).
 
@@ -20,6 +22,9 @@ Docs (retrieved 2026-10-18):
 - Linear's published schema, https://github.com/linear/linear/blob/master/packages/sdk/src/schema.graphql
   (Issue and Comment fields, IssueFilter.updatedAt, CommentCreateInput.issueId accepting an
   issue identifier like "LIN-123", CommentPayload, WorkflowState.type)
+- IssueHistory (createdAt, actor, fromState, toState; retrieved 2026-12-25 from two clients
+  generated from that schema, docs.rs/linear-cli and docs.rs/lineark-sdk; not yet run against
+  the live API)
 """
 
 import re
@@ -34,7 +39,6 @@ from app.connectors.experimental import HttpConnector, to_iso, to_ms
 
 API = "https://api.linear.app"
 CUSTOMER = re.compile(r"\bCUST-\d{4}\b")
-DISMISSED = {"canceled", "duplicate"}  # WorkflowState.type values besides "completed"
 
 ISSUES = """
 query Issues($filter: IssueFilter, $after: String) {
@@ -50,6 +54,21 @@ query Issues($filter: IssueFilter, $after: String) {
   }
 }
 """
+# its own query per changed issue: nested in ISSUES it would pass Linear's complexity limit
+HISTORY = """
+query History($id: String!) {
+  issue(id: $id) {
+    history(first: 100) {
+      nodes { id createdAt actor { id } fromState { name type } toState { name type } }
+    }
+  }
+}
+"""
+SETTLED = {  # WorkflowState.type -> what moving into it means
+    "completed": "issue_resolved",
+    "canceled": "issue_dismissed",
+    "duplicate": "issue_dismissed",
+}
 VIEWER = "query { viewer { id } }"
 COMMENT = """
 mutation CommentCreate($input: CommentCreateInput!) {
@@ -117,18 +136,58 @@ class LinearConnector(HttpConnector):
         while True:
             page = self._gql(ISSUES, {"filter": flt, "after": after})["issues"]
             for issue in page["nodes"]:
-                items.extend(self.normalize(issue, channel_name))
+                items += self.kept.get(
+                    issue["id"],
+                    issue["updatedAt"],
+                    lambda issue=issue: self.normalize(issue, channel_name, self.moves(issue)),
+                )
             if not page["pageInfo"]["hasNextPage"]:
+                self.kept.done()
                 return items
             after = page["pageInfo"]["endCursor"]
 
-    def normalize(self, issue: dict[str, Any], channel_name: str) -> list[Item]:
+    def moves(self, issue: dict[str, Any]) -> list[dict[str, Any]]:
+        """Every change of state that settles or reopens the issue, oldest first: what it means,
+        the states' names, when, and who made it (None: an automation)."""
+        try:
+            found = (self._gql(HISTORY, {"id": issue["id"]}).get("issue") or {}).get("history")
+        except ConnectorError as e:
+            if base.not_now(e):
+                raise
+            found = None
+
+        def move(part: str, kind: str, to: str, at: str, by: str | None = None) -> dict[str, Any]:
+            return {"part": part, "kind": kind, "to": to, "at": at, "by": by}
+
+        if found is None:  # no history for this key: the state it is in now
+            state = issue.get("state") or {}
+            kind = SETTLED.get(state.get("type"))
+            at = issue.get("completedAt" if kind == "issue_resolved" else "canceledAt")
+            return [move("state", kind, state["name"], at)] if kind and at else []
+        out = []
+        for h in found["nodes"]:
+            old, new = h.get("fromState") or {}, h.get("toState") or {}
+            if not new or old.get("type") == new.get("type"):
+                continue
+            kind = SETTLED.get(new.get("type"))
+            if not kind and old.get("type") in SETTLED:
+                kind = "issue_reopened"
+            if kind:
+                actor = (h.get("actor") or {}).get("id")
+                by = self.who(actor) if actor else None
+                out.append(move(f"change-{h['id']}", kind, new["name"], h["createdAt"], by))
+        return sorted(out, key=lambda m: to_ms(m["at"]))
+
+    def normalize(
+        self, issue: dict[str, Any], channel_name: str, moves: list[dict[str, Any]]
+    ) -> list[Item]:
         key, title = issue["identifier"], issue["title"]
         description = (issue.get("description") or "").strip()
         reporter = self.who((issue.get("creator") or {}).get("id"), description)
         assignee = self.who(issue["assignee"]["id"]) if issue.get("assignee") else None
         customers = CUSTOMER.findall(description)
         created = to_ms(issue["createdAt"])
+        ticket = f"linear:{key}"  # the issue's identity, whatever its title (D148)
         head = f"Linear {key} '{title}'"
         text = (
             f"{description}\n{head} reported"
@@ -146,34 +205,25 @@ class LinearConnector(HttpConnector):
                 issue=title,
                 customer=", ".join(customers) or None,
                 person=assignee,
+                ticket=ticket,
             )
         ]
-        items = [Item(a, updated_ms=created, events=events)]
+        # its version is the issue's last change, so a new title or assignee comes in too
+        items = [Item(a, updated_ms=max(created, to_ms(issue["updatedAt"])), events=events)]
 
-        state = issue.get("state") or {}
-        kind, stamp = {
-            "completed": ("issue_resolved", issue.get("completedAt")),
-            "canceled": ("issue_dismissed", issue.get("canceledAt")),
-            "duplicate": ("issue_dismissed", issue.get("canceledAt")),
-        }.get(state.get("type"), (None, None))
-        if kind and stamp:
-            who = assignee or reporter
-            line = f"Linear {key} '{title}' moved to {state['name']}"
+        for m in moves:
+            who = m["by"] or assignee or reporter
+            line = f"Linear {key} '{title}' moved to {m['to']}"
             b = self.message(
-                f"{key}-state",
-                to_ms(stamp),
+                f"{key}-{m['part']}",
+                to_ms(m["at"]),
                 who,
                 f"{base.tag()}{line} by @{who}.",
                 channel_name,
                 linear_key=key,
             )
-            items.append(
-                Item(
-                    b,
-                    updated_ms=to_ms(stamp),
-                    events=[base.structured_event(kind, b, line, who, issue=title)],
-                )
-            )
+            event = base.structured_event(m["kind"], b, line, who, issue=title, ticket=ticket)
+            items.append(Item(b, updated_ms=to_ms(m["at"]), events=[event]))
         for c in issue["comments"]["nodes"]:
             body = (c.get("body") or "").strip()
             who = self.who((c.get("user") or {}).get("id"), body)

@@ -109,6 +109,58 @@ def test_prs_come_in_with_herbs_shape_and_reviews(conn):
     ]  # since cursor
 
 
+def test_a_prs_history_is_githubs_own_events_and_a_read_goes_on_after_a_rate_limit():
+    """D148: who merged, closed or reopened it, and when. A read stopped by a rate limit keeps
+    what it has: starting over, a big first read would meet the same limit for ever."""
+    event = lambda kind, at, login: {  # noqa: E731
+        "event": kind,
+        "created_at": f"2027-03-{at}Z",
+        "actor": {"login": login} if login else None,
+    }
+    events = [
+        event("closed", "13T01:00:00", "hannah-gh"),
+        event("reopened", "13T01:20:00", "hannah-gh"),
+        event("labeled", "13T01:30:00", "hannah-gh"),
+        event("merged", "13T02:00:00", "merge-bot"),
+        event("closed", "13T02:00:00", "merge-bot"),  # GitHub closes it as it merges it
+    ]
+    calls, limited = [], [True]
+
+    def handle(request):
+        path = request.url.path
+        calls.append(path.removeprefix(f"/repos/{REPO}"))
+        if path.endswith("/pulls"):
+            return httpx.Response(200, json=PULLS)
+        if path.endswith("/issues/1/events"):
+            if limited.pop() if limited else False:
+                return httpx.Response(429, headers={"retry-after": "60"}, json={"message": "wait"})
+            return httpx.Response(200, json=events)
+        if path.endswith("/events"):  # a token that may not read them
+            return httpx.Response(403, json={"message": "Resource not accessible"})
+        return httpx.Response(200, json=[])
+
+    client = httpx.Client(base_url=github.API, transport=httpx.MockTransport(handle))
+    c = github.GitHubConnector("t", REPO, "lore_demo", MAPS, client=client)
+    with pytest.raises(github.base.RateLimited):
+        c.fetch(0)
+    assert calls.count("/pulls/2/reviews") == 1
+    pr = {i.artifact.meta["number"]: i.artifact for i in c.fetch(0)}
+    assert calls.count("/pulls/2/reviews") == 1  # read before the limit: not again
+    assert [(h["value"], h["ts_ms"], h["by"]) for h in pr[1].meta["history"]] == [
+        ("closed", github.ms("2027-03-13T01:00:00Z"), "eid_9e9883de"),
+        ("open", github.ms("2027-03-13T01:20:00Z"), "eid_9e9883de"),
+        ("merged", github.ms("2027-03-13T02:00:00Z"), "eid_bd791efc"),
+    ]
+    assert pr[2].meta["history"] == []  # open, and no events to read: nothing happened to it
+
+
+def test_a_merge_time_needs_no_events(conn):
+    """A token that can't read a PR's events still gets the merge from the PR itself."""
+    [merged] = [i.artifact for i in conn.fetch(0) if i.artifact.meta["number"] == 1]
+    at = github.ms("2027-03-13T02:00:00Z")
+    assert merged.meta["history"] == [{"value": "merged", "ts_ms": at, "by": None}]
+
+
 def test_comments_go_on_the_targeted_pr_or_the_issues_fix_pr(conn, monkeypatch):
     rows = [{"id": conn.pr_id(1), "url": "u"}, {"id": "pr:github_com_salesforce_x_pull_3"}]
     monkeypatch.setattr(github.db, "run", lambda name, params, **k: type("R", (), {"rows": rows}))

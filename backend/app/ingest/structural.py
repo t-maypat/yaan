@@ -186,6 +186,10 @@ def pr_status_chain(pr: Artifact) -> list[dict[str, Any]]:
     open at created_at → approved / changes_requested at each review that changes the status
     → merged or closed (time inferred: no merged_at / closed_at in HERB). Reviews dated before
     the PR are clamped to its creation; every step is at least 1 ms after the previous one.
+
+    A tool that says when the PR was merged, closed or reopened, and by whom (`history`, from
+    GitHub and GitLab, D148) is believed instead: a PR approved on the 3rd and merged on the
+    20th is not merged on the 10th. A review of a merged or closed PR changes nothing.
     """
     herb_id = pr.id.removeprefix("pr:")
     topic = f"pr:{herb_id}/status"
@@ -201,7 +205,11 @@ def pr_status_chain(pr: Artifact) -> list[dict[str, Any]]:
         if status:
             field, quote = f"reviews[{i}].comment", r["comment"] or r["state"]
             events.append((ts, status, r["reviewer_eid"], field, quote, ts != r["ts_ms"]))
-    if pr.meta["merged"]:
+    history = pr.meta.get("history")
+    if history is not None:
+        events += [(h["ts_ms"], h["value"], h["by"], "state", h["value"], False) for h in history]
+        events.sort(key=lambda e: e[0])
+    elif pr.meta["merged"]:
         events.append((last_activity, "merged", None, "merged", "True", True))
     elif pr.meta["state"] == "closed":
         events.append((last_activity, "closed", None, "state", "closed", True))
@@ -210,6 +218,9 @@ def pr_status_chain(pr: Artifact) -> list[dict[str, Any]]:
     for ts, value, who, field, quote, inferred in events:
         if chain and chain[-1]["value"] == value:
             continue  # the same status again changes nothing
+        if history is not None and chain and value in REVIEW_STATUS.values():
+            if chain[-1]["value"] in ("merged", "closed"):
+                continue  # reviewed after the fact
         if chain and ts <= chain[-1]["valid_from_ms"]:
             ts, inferred = chain[-1]["valid_from_ms"] + 1, True
         chain.append(
