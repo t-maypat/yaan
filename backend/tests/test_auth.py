@@ -124,7 +124,7 @@ def test_ops_pages_and_admin_endpoints_are_for_admins_only(signed, monkeypatch):
     assert admin.post("/admin/tokens/revoke", json={"id": kens}).json() == {"revoked": 1}
     assert ken.get("/me").status_code == 401  # revoked
     assert admin.get("/me").json()["admin"] is True
-    monkeypatch.setenv("YAAN_AUTH", "none")
+    monkeypatch.setenv("YAAN_DATA_MODE", "demo")
     get_settings.cache_clear()
     assert auth.is_admin(None)  # the demo: no sign-in, everyone runs it
 

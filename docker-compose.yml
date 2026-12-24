@@ -105,7 +105,8 @@ services:
   #   docker compose --profile app --profile sso up -d     (then open http://127.0.0.1:4180)
   # oauth2-proxy proves itself to Yaan with Basic auth: <email>:<YAAN_AUTH_PROXY_SECRET>.
   sso:
-    image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
+    # 7.15.5 fixed several sign-in bypasses in the options used below: don't go under it (D147)
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
     profiles: ["sso"]
     restart: always
     depends_on: [api]
@@ -124,7 +125,8 @@ services:
       OAUTH2_PROXY_EMAIL_DOMAINS: ${OAUTH2_PROXY_EMAIL_DOMAINS:-}
       OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
       OAUTH2_PROXY_REVERSE_PROXY: "true"
-      # who signed in, to Yaan: Basic <email>:<the shared secret> plus X-Forwarded-Email
+      # who signed in, to Yaan: Basic <email>:<the shared secret>. With PREFER_EMAIL_TO_USER the
+      # proxy leaves a browser's own X-Forwarded-Email alone, so Yaan reads only the Basic pair
       OAUTH2_PROXY_PASS_BASIC_AUTH: "true"
       OAUTH2_PROXY_PREFER_EMAIL_TO_USER: "true"
       OAUTH2_PROXY_BASIC_AUTH_PASSWORD: ${YAAN_AUTH_PROXY_SECRET:-${LORE_AUTH_PROXY_SECRET:-}}

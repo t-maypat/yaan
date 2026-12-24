@@ -611,7 +611,10 @@ def admin_retry(body: DeadRetry, request: Request) -> dict:
 @app.post("/admin/tokens/revoke")
 def admin_revoke(body: TokenRevoke, request: Request) -> dict:
     admin_only(request)
-    return {"revoked": auth.revoke_id(body.id)}
+    try:
+        return {"revoked": auth.revoke_id(body.id)}
+    except auth.AuthError as e:  # already revoked, or an id too short to name one token
+        raise HTTPException(404, str(e)) from e
 
 
 class AlertResponse(BaseModel):

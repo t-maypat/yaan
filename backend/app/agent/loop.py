@@ -282,6 +282,8 @@ def answer(
     scoped = audience or (access.Access(viewer_id, graph) if viewer_id else None)
     if scoped:
         names = [n for n in names if n != "graph_query"]
+    if scoped and scoped.outsiders:  # the others name staff, roles and rankings (D147)
+        names = [n for n in names if n in tools.SEARCH_ONLY]
     specs = [tools.REGISTRY[n].spec for n in names]
     system = system_prompt(names)
     allowed = frozenset(names)
@@ -424,7 +426,10 @@ def answer(
     on_event("citations", {"citations": out["citations"]})
     if on_event is not _quiet:
         ids = sorted({c["artifact_id"] for c in out["citations"]})
-        on_event("subgraph", evidence_subgraph(ids, graph))
+        around = evidence_subgraph(ids, graph)
+        if scoped:  # a fresh read of the graph: what it reaches may be hidden from them (D147)
+            around = scoped.redact(around)[0]
+        on_event("subgraph", around)
     return out
 
 
