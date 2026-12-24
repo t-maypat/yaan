@@ -7,6 +7,18 @@ import { type AdminOverview, type AuditLine, getAdmin, getAudit, retryDead, revo
 
 const usd = (n: number | null | undefined) => (n == null ? "none" : `$${n.toFixed(2)}`);
 const day = (iso: string | null | undefined) => (iso ? iso.slice(0, 16).replace("T", " ") : "never");
+const START_WORKER = "docker compose --profile app --profile connectors up -d";
+
+// What the worker's state means, and what to do about it when it isn't fine.
+function workerNote(w: AdminOverview["worker"]): string {
+  if (w.why) return w.why;
+  if (w.status === "absent") return `not started here: ${START_WORKER}`;
+  if (w.status === "stale") return "its next round is overdue: docker compose logs worker says why";
+  return w.working ?? w.warning ?? "every round on time";
+}
+
+const tried = (r: { ingested: unknown[]; failed: { why: string }[] }) =>
+  `${r.ingested.length} in, ${r.failed.length} failed again${r.failed.length ? `: ${r.failed[0].why}` : ""}`;
 
 export function AdminPage() {
   const [data, setData] = useState<AdminOverview | null>(null);
@@ -40,6 +52,7 @@ export function AdminPage() {
   if (!data) return <p className="mt-10 text-muted">Reading Yaan's state…</p>;
 
   const { worker, spend, storage } = data;
+  const name = (id: string) => data.names[id] ?? id;
   const memory = storage.error
     ? "unknown"
     : storage.cap_mb
@@ -76,8 +89,8 @@ export function AdminPage() {
         </p>
       )}
 
-      <dl className="grid gap-px bg-rule border border-rule mt-6 sm:grid-cols-2 lg:grid-cols-3">
-        <Tile label="Connector worker" value={worker.status} note={worker.why ?? worker.warning ?? "every round on time"} />
+      <dl className="grid gap-px bg-rule border border-rule mt-6 sm:grid-cols-2 lg:grid-cols-4">
+        <Tile label="Connector worker" value={worker.status} note={workerNote(worker)} />
         <Tile label="Spent today" value={`${usd(spend.spent_usd)} / ${usd(spend.cap_usd)}`} note={`answers ${usd(spend.answers_usd)} of ${usd(spend.answer_cap_usd)}`} />
         <Tile label="Dead letters" value={String(data.dead_letters.length)} note="items a connector couldn't ingest" />
         <Tile label="Graph memory" value={memory} note={storage.warning ?? disk} />
@@ -98,12 +111,15 @@ export function AdminPage() {
             <tbody>
               {data.dead_letters.map((d) => (
                 <tr key={d.id} className="border-b border-rule align-top">
-                  <td className="py-1 font-mono text-[0.85em] break-all">{d.artifact_id ?? d.id}</td>
-                  <td className="py-1">{d.why}</td>
-                  <td className="py-1 text-right">{d.attempts ?? 1}</td>
+                  <td className="py-1 pr-4 font-mono text-[0.85em] break-all">{d.artifact_id}</td>
+                  <td className="py-1 pr-4">
+                    {d.error}
+                    <span className="text-muted"> ({d.source}, {d.reason})</span>
+                  </td>
+                  <td className="py-1 text-right">{d.attempts}</td>
                   <td className="py-1 text-right">
                     <button type="button" className="btn btn-line btn-sm" disabled={!!busy}
-                      onClick={() => act(d.id, async () => { const r = await retryDead(d.id); return `${r.ingested.length} in, ${r.failed.length} failed again`; })}>
+                      onClick={() => act(d.id, async () => tried(await retryDead(d.id)))}>
                       Retry
                     </button>
                   </td>
@@ -112,8 +128,8 @@ export function AdminPage() {
             </tbody>
           </table>
           <button type="button" className="btn btn-line btn-sm mt-3" disabled={!!busy}
-            onClick={() => act("all", async () => { const r = await retryDead(); return `${r.ingested.length} in, ${r.failed.length} failed again`; })}>
-            Retry all
+            onClick={() => act("all", async () => tried(await retryDead()))}>
+            {data.dead_letters.length > 50 ? "Retry the newest 50" : "Retry all"}
           </button>
         </>
       ) : (
@@ -135,7 +151,7 @@ export function AdminPage() {
           <tbody>
             {data.tokens.map((t) => (
               <tr key={t.id} className="border-b border-rule">
-                <td className="py-1 font-mono text-[0.85em]">{t.person}</td>
+                <td className="py-1" title={t.person}>{name(t.person)}</td>
                 <td className="py-1">{t.label || "–"}</td>
                 <td className="py-1">{day(t.expires)}</td>
                 <td className="py-1">{day(t.last_used)}</td>
@@ -160,7 +176,7 @@ export function AdminPage() {
         <ul className="text-[0.92rem]">
           {people.map(([who, spent]) => (
             <li key={who} className="flex gap-4 border-b border-rule py-1">
-              <span className="font-mono text-[0.85em]">{who}</span>
+              <span title={who}>{name(who)}</span>
               <span className="ml-auto">{usd(spent)} {spend.person_cap_usd != null && `of ${usd(spend.person_cap_usd)}`}</span>
             </li>
           ))}
@@ -182,13 +198,13 @@ export function AdminPage() {
         <p className="text-muted">Nobody: everyone Yaan met is listed (or this is the demo).</p>
       )}
 
-      <AuditLog />
+      <AuditLog name={name} />
     </section>
   );
 }
 
 // The access audit log (22.5): item ids only, never words; `yaan audit` reads the same lines.
-function AuditLog() {
+function AuditLog({ name }: { name: (id: string) => string }) {
   const [person, setPerson] = useState("");
   const [lines, setLines] = useState<AuditLine[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -225,7 +241,7 @@ function AuditLog() {
               {lines.map((l, i) => (
                 <tr key={`${l.ts}-${i}`} className="border-b border-rule align-top">
                   <td className="py-1 whitespace-nowrap">{day(l.ts)}</td>
-                  <td className="py-1 font-mono text-[0.85em]">{l.viewer ?? "–"}</td>
+                  <td className="py-1" title={l.viewer ?? undefined}>{l.viewer ? name(l.viewer) : "–"}</td>
                   <td className="py-1">{l.via}</td>
                   <td className="py-1 font-mono text-[0.85em] break-all">{l.what}{l.abstained ? " (abstained)" : ""}</td>
                   <td className="py-1 text-right" title={l.ids.slice(0, 20).join("\n")}>{l.ids.length + (l.ids_more ?? 0)}</td>

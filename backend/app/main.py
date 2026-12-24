@@ -536,7 +536,12 @@ def products() -> dict:
     data mode: in org mode the UI leaves out what belongs to the HERB demo (D097)."""
     from app import org
 
-    rows = db.run("list_products", {"limit": 100}, graph=graph()).rows
+    try:
+        rows = db.run("list_products", {"limit": 100}, graph=graph()).rows
+    except db.QueryError:  # before `yaan seed` or `yaan init` there is no graph: not an error,
+        if db.exists(graph()):  # but the page that says what to do next (D151)
+            raise
+        rows = []
     mode = "org" if org.active() else "demo"
     return {"products": rows, "mode": mode, "cypher": ["list_products.cypher"]}
 
@@ -587,6 +592,8 @@ def admin_overview(request: Request) -> dict:
         "tokens": auth.listing(),
         "spend": llm.spending(),
         "unlisted": org.unlisted(g) if org.active() else [],
+        # whose ids these are, for the page: tokens, spend and the audit log hold ids only
+        "names": {e: p["name"] for e, p in org.directory(g).items()} if org.active() else {},
     }
 
 
@@ -913,6 +920,8 @@ def health(response: Response) -> dict[str, str]:
     worker = beat["status"]
     if beat.get("why"):  # say why rounds wait (e.g. the spend cap pausing extraction, D124)
         worker = f"{worker}: {beat['why']}"[:200]
+    elif beat.get("working"):  # a long round, e.g. a tool's first read (D150)
+        worker = f"{worker}, working: {beat['working']}"[:200]
     elif beat.get("warning"):  # e.g. a slow fold (review F3, D128)
         worker = f"{worker}, warning: {beat['warning']}"[:200]
     try:

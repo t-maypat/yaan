@@ -1,9 +1,10 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { type AnswerEvent, ask, type Citation, type DataMode, getMe, getProducts, type Product, type Subgraph } from "./api";
+import { type AnswerEvent, ask, type Citation, type DataMode, getMe, getProducts, type Me, type Product, signOut, type Subgraph } from "./api";
 import { Answer } from "./components/Answer";
 import { AdminPage } from "./components/AdminPage";
 import { EvalPage } from "./components/EvalPage";
 import { EvidenceGraph } from "./components/EvidenceGraph";
+import { FirstRun } from "./components/FirstRun";
 import { GraphHealthPage } from "./components/GraphHealthPage";
 import { Inbox } from "./components/Inbox";
 import { SignIn } from "./components/SignIn";
@@ -90,15 +91,14 @@ export default function App() {
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
-  const [admin, setAdmin] = useState(false);
+  const [me, setMe] = useState<Me | null>(null);
   useEffect(() => {
-    getMe().then(
-      (m) => setAdmin(!!m.admin),
-      () => setAdmin(false), // not signed in yet: the ops pages stay hidden
-    );
+    getMe().then(setMe, () => setMe(null)); // not signed in yet: the ops pages stay hidden
   }, []);
+  const admin = !!me?.admin;
   const views = VIEWS.filter((v) => admin || !OPS.includes(v));
   const [products, setProducts] = useState<Product[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [mode, setMode] = useState<DataMode>("demo");
   const [productError, setProductError] = useState<string | null>(null);
   const [product, setProduct] = useState<string | null>(null);
@@ -108,15 +108,29 @@ export default function App() {
   const [active, setActive] = useState<number | null>(null);
   const abort = useRef<AbortController | null>(null);
 
-  useEffect(() => {
+  const loadProducts = useCallback(() => {
     getProducts().then(
       (r) => {
         setProducts(r.products);
         setMode(r.mode ?? "demo");
+        setLoaded(true);
+        setProductError(null);
+        // most teams have one product: a question is about it unless it says otherwise
+        if (r.mode === "org" && r.products.length === 1) setProduct(r.products[0].id);
       },
-      (e: Error) => setProductError(e.message),
+      // a 401 is the sign-in dialog's to say, over a page that shows nothing yet
+      (e: Error) => setProductError(e.message.startsWith("401") ? null : e.message),
     );
   }, []);
+  useEffect(loadProducts, [loadProducts]);
+  const artifacts = products.reduce((n, p) => n + p.artifacts, 0);
+  // Before the first item is in, the page says what to do, and looks again on its own.
+  const empty = loaded && !productError && artifacts === 0;
+  useEffect(() => {
+    if (!empty) return;
+    const again = window.setInterval(loadProducts, 10_000);
+    return () => window.clearInterval(again);
+  }, [empty, loadProducts]);
 
   const start = (question: string, productId: string | null, asOfMs: number | null = null) => {
     abort.current?.abort();
@@ -180,7 +194,7 @@ export default function App() {
   };
 
   const compact = !!run;
-  const artifacts = products.reduce((n, p) => n + p.artifacts, 0);
+  const demo = loaded && mode === "demo"; // its questions and people, once we know it is the demo
   const form = (
     <form onSubmit={submit} className={compact ? "" : "mt-10"}>
       <div className="query">
@@ -211,8 +225,14 @@ export default function App() {
           )}
         </div>
         <div className="query-scope">
-          <ProductPicker products={products} value={product} onChange={setProduct} error={productError} />
-          {mode === "demo" && (
+          <ProductPicker
+            products={products}
+            value={product}
+            onChange={setProduct}
+            error={productError}
+            only={mode === "org" && products.length === 1}
+          />
+          {demo && (
             <span className="scope-select" title="Answer as this person: sources they can't see are left out (synthetic policy)">
               <label htmlFor="viewer">view as</label>
               <select id="viewer" value={viewer ?? ""} onChange={(e) => setViewer(e.target.value || null)}>
@@ -272,15 +292,28 @@ export default function App() {
           <span className={`chip hidden md:inline-flex ${productError ? "text-warn" : ""}`}>
             {productError ? (
               `The graph didn't answer: ${productError}`
-            ) : products.length ? (
+            ) : artifacts ? (
               <>
                 <span className="k">graph</span>
-                {artifacts.toLocaleString("en")} artifacts, {products.length} products
+                {artifacts.toLocaleString("en")} artifacts, {products.length} {products.length === 1 ? "product" : "products"}
               </>
+            ) : loaded ? (
+              "Nothing read yet"
             ) : (
               "Connecting to the graph"
             )}
           </span>
+          {me?.you && (
+            <span className="flex items-center gap-2 text-sm" title={`Answers are for ${me.you.name ?? me.you.id}: what they can't see is left out`}>
+              {me.you.name ?? me.you.id}
+              {/* a sign-in proxy owns its own session: there is nothing here to end */}
+              {me.auth === "token" && (
+                <button type="button" className="btn btn-line btn-sm" onClick={() => void signOut().then(() => window.location.reload())}>
+                  Sign out
+                </button>
+              )}
+            </span>
+          )}
           <ThemeToggle />
           {SITE_URL && (
             <a href={SITE_URL} className="btn btn-line btn-sm hidden sm:inline-flex">
@@ -299,10 +332,12 @@ export default function App() {
           <EvalPage />
         ) : view === "admin" && admin ? (
           <AdminPage />
+        ) : empty && !run ? (
+          <FirstRun mode={mode} admin={admin} />
         ) : compact ? (
           <div className="pt-5 pb-4 max-w-[64rem]">
             {form}
-            {mode === "demo" && (
+            {demo && (
               <details className="mt-3 group">
                 <summary className="text-sm text-link cursor-pointer w-fit hover:underline underline-offset-2">
                   Try another question
@@ -312,7 +347,7 @@ export default function App() {
             )}
           </div>
         ) : (
-          <Opening form={form} onPick={pick} products={products} demo={mode === "demo"} />
+          <Opening form={form} onPick={pick} products={products} demo={demo} />
         )}
         {view === "ask" && run && (
           <RunView
@@ -404,8 +439,9 @@ function ProductPicker(props: {
   value: string | null;
   onChange: (v: string | null) => void;
   error: string | null;
+  only: boolean; // a team's one product: nothing to choose
 }) {
-  const { products, value, onChange, error } = props;
+  const { products, value, onChange, error, only } = props;
   return (
     <span className={`scope-select ${error ? "err" : ""}`}>
       <label htmlFor="product">product</label>
@@ -415,7 +451,7 @@ function ProductPicker(props: {
         onChange={(e) => onChange(e.target.value || null)}
         title={error ? `Products not loaded: ${error}` : undefined}
       >
-        <option value="">{error ? "Not loaded" : "Any"}</option>
+        {!only && <option value="">{error ? "Not loaded" : "Any"}</option>}
         {products.map((p) => (
           <option key={p.id} value={p.id}>
             {p.name}

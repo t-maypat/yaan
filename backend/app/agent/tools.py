@@ -626,6 +626,15 @@ def product_ids(graph: str | None = None, refresh: bool = False) -> frozenset[st
     return _PRODUCT_IDS[graph]
 
 
+def only_product(graph: str | None = None) -> str | None:
+    """A team's one product, when its graph has just that one (org mode): what a question that
+    names none is about. Asked without it, every list needed a product the asker never chose."""
+    if not org.active():
+        return None
+    known = product_ids(graph) or product_ids(graph, refresh=True)
+    return next(iter(known)) if len(known) == 1 else None
+
+
 def links_shared(product_id: str, graph: str | None = None) -> dict:
     """Tool 9: links shared in the product's messages, who shared them and where."""
     params = {"product_id": product_id, "order": 1}
@@ -1090,6 +1099,11 @@ def rank(
     work, or companies (by='customer': customers) by the issues they reported. Ties share a
     rank; each row names its evidence."""
     k = min(k or 10, 50)
+    if metric in PEOPLE_METRICS and org.active() and not org.people_rankings():
+        raise ValueError(
+            "this team doesn't rank people (people.yaml, people_rankings: off): say so, and "
+            "answer what was asked without comparing people"
+        )
     if metric in PEOPLE_METRICS:
         params = {"product_id": product_id, "metric": metric}
         rows, cut = db.run_capped("rank_people", params, cap=200, graph=graph)

@@ -28,6 +28,11 @@
 # they may change only their own work (an issue assigned to them, a PR they wrote or
 # reviewed); anything else is refused and raises a conflict alert.
 #
+# People can be ranked ("who merged the most pull requests?"). Where that isn't wanted, or a works
+# council says no:
+#   people_rankings: off
+# Yaan then refuses to order people by counts; who knows an area is still answered.
+#
 # Account ids: Slack member id (Profile > ... > Copy member ID), GitHub login, Jira account id,
 # Notion user id. A list gives one person several accounts in the same tool.
 #

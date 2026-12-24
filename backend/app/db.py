@@ -148,6 +148,11 @@ class TooManyRows(QueryError):
     """A lookup the code needs complete has more rows than its cap: fail, never cut (D098)."""
 
 
+def exists(graph: str) -> bool:
+    """Whether FalkorDB holds this graph at all: a read of a missing one is an error there."""
+    return graph in client(readonly=False).list_graphs()
+
+
 def run_all(
     name: str, params: dict[str, Any], *, cap: int, graph: str | None = None, **kw
 ) -> list[dict[str, Any]]:

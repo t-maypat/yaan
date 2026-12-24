@@ -74,7 +74,10 @@ def call_tool(
             )
     product = given or scope.product_id
     if tool.needs_product and not product:
-        raise ToolError(f"{name} needs a product: resolve the product's name first")
+        product = tools.only_product(scope.graph)  # most teams have one (D151)
+    if tool.needs_product and not product:
+        known = ", ".join(sorted(tools.product_ids(scope.graph))) or "none yet"
+        raise ToolError(f"{name} needs a product: pass product_id, one of: {known}")
     try:
         return tool.run(args, replace(scope, product_id=product))
     except (tools.ToolInputError, ValueError) as e:  # e.g. rank's unknown metric
@@ -279,6 +282,7 @@ def answer(
     `payer` is the person the model calls are charged to (their daily budget in org mode,
     D124): the signed-in asker, whoever they answer as.
     """
+    product_id = product_id or tools.only_product(graph)
     names = list(toolset) if toolset else [t["name"] for t in tools.TOOL_SPECS]
     scoped = audience or (access.Access(viewer_id, graph) if viewer_id else None)
     if scoped:

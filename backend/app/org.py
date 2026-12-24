@@ -161,6 +161,19 @@ def unknown_speakers() -> str:
     return value
 
 
+@lru_cache
+def people_rankings() -> bool:
+    """people.yaml's `people_rankings` (D151): off, and Yaan never orders people by how many
+    pull requests, reviews or fixes they have. Who knows an area still has an answer."""
+    if not PEOPLE_FILE.is_file():
+        return True
+    raw = yaml.safe_load(PEOPLE_FILE.read_text(encoding="utf-8")) or {}
+    value = raw.get("people_rankings", True)
+    if not isinstance(value, bool):
+        raise OrgError(f"{PEOPLE_FILE.name}: people_rankings must be on or off, not {value!r}")
+    return value
+
+
 def admin(path: Path, e: dict[str, Any]) -> bool:
     value = e.get("admin", False)
     if not isinstance(value, bool):

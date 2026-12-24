@@ -265,7 +265,10 @@ export const getQuery = (name: string) =>
 // "org": the graph holds a team's own data (YAAN_DATA_MODE=org), so the HERB demo's
 // suggested questions and example viewers don't apply.
 export type DataMode = "demo" | "org";
-export const getProducts = () => getJson<{ products: Product[]; mode?: DataMode }>("/products");
+// Not cached: an empty graph fills in while the page is open (the first-run screen asks again).
+export const getProducts = () => send<{ products: Product[]; mode?: DataMode }>("GET", "/products");
+// The connector worker in a few words: "absent", "ok", "ok, working: …", "waiting: …", "stale".
+export const getWorker = () => send<{ worker?: string }>("GET", "/health").then((h) => h.worker ?? "absent");
 // How the API identifies people, and who is signed in (null in the demo).
 export type Me = {
   auth: "none" | "token" | "header";
@@ -278,7 +281,7 @@ export const getMe = () => getJson<Me>("/me");
 
 // Admin (21.7, D133)
 export type AdminOverview = {
-  worker: { status: string; why?: string | null; warning?: string | null };
+  worker: { status: string; why?: string | null; warning?: string | null; working?: string | null };
   // FalkorDB's memory against its cap and how it persists (22.3, D136); `error` when INFO failed
   storage: {
     used_mb?: number;
@@ -290,7 +293,7 @@ export type AdminOverview = {
     warning?: string | null;
     error?: string;
   };
-  dead_letters: { id: string; artifact_id?: string; source?: string; why: string; attempts?: number }[];
+  dead_letters: { id: string; artifact_id: string; source: string; reason: string; error: string; attempts: number }[];
   tokens: { id: string; person: string; label: string; created: string; expires: string; last_used: string | null }[];
   spend: {
     day: string;
@@ -302,8 +305,10 @@ export type AdminOverview = {
     by_person: Record<string, number>;
   };
   unlisted: { name: string; id: string; email?: string; accounts?: Record<string, string> }[];
+  names: Record<string, string>; // eid -> name: tokens, spend and the audit log hold ids only
 };
-export const getAdmin = () => getJson<AdminOverview>("/admin/overview");
+// Not cached: an admin retries, revokes and looks again.
+export const getAdmin = () => send<AdminOverview>("GET", "/admin/overview");
 // The access audit log (22.5): who was shown which items, through which door, newest first
 export type AuditLine = {
   ts: string;
@@ -316,7 +321,7 @@ export type AuditLine = {
   abstained?: boolean;
 };
 export const getAudit = (person?: string) =>
-  getJson<{ lines: AuditLine[] }>(`/admin/audit?limit=50${person ? `&person=${encodeURIComponent(person)}` : ""}`);
+  send<{ lines: AuditLine[] }>("GET", `/admin/audit?limit=50${person ? `&person=${encodeURIComponent(person)}` : ""}`);
 export const retryDead = (id?: string) =>
   send<{ ingested: { id: string }[]; failed: { id: string; why: string }[] }>("POST", "/admin/dead/retry", { id: id ?? null });
 export const revokeToken = (id: string) => send<{ revoked: number }>("POST", "/admin/tokens/revoke", { id });

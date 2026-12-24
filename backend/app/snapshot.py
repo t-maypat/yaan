@@ -25,6 +25,7 @@ import io
 import json
 import tarfile
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -190,8 +191,16 @@ def seed(source: str | Path = SNAPSHOT, force: bool = False, unpinned: bool = Fa
 def _read(source: str | Path) -> bytes:
     text = str(source)
     if text.startswith(("http://", "https://")):
-        with urllib.request.urlopen(text, timeout=300) as resp:  # noqa: S310 (a URL the user gave)
-            return resp.read()
+        try:
+            with urllib.request.urlopen(text, timeout=300) as resp:  # noqa: S310 (the user's URL)
+                return resp.read()
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise SnapshotError(f"{text} answered {e.code} {e.reason}") from e
+            raise SnapshotError(
+                f"nothing at {text} (404): no release there has this snapshot attached. "
+                "https://github.com/t-maypat/yaan/releases lists the ones that exist"
+            ) from e
     path = Path(source)
     if not path.is_file():
         raise SnapshotError(f"no snapshot at {path}: run `yaan snapshot` or pass --from <url>")
