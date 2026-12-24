@@ -1,0 +1,169 @@
+{
+ "estimate": {
+  "units": 1159,
+  "input_tokens_worst": 1817089,
+  "expected_usd": 0.2686,
+  "worst_usd": 4.8177,
+  "model": "claude-haiku-5-5"
+ },
+ "events_live": 106,
+ "events_batch": 73,
+ "precision": 0.594,
+ "recall": 0.863,
+ "topics": 48,
+ "final_state_agreement": 0.833,
+ "only_batch": [
+  [
+   "msg:20260617-9-9a372",
+   "pr_to_merge",
+   "pr:github_com_salesforce_VizForce_pull_14"
+  ],
+  [
+   "msg:20260701-10-4c3fa",
+   "pr_to_close",
+   "pr:github_com_salesforce_VizForce_pull_15"
+  ],
+  [
+   "msg:20260701-11-8f98d",
+   "pr_reverted",
+   "pr:github_com_salesforce_VizForce_pull_19"
+  ],
+  [
+   "msg:20260702-9-9e5d2",
+   "pr_reverted",
+   "pr:github_com_salesforce_VizForce_pull_16"
+  ],
+  [
+   "msg:20260711-9-9ab6d",
+   "pr_to_merge",
+   "pr:github_com_salesforce_VizForce_pull_21"
+  ],
+  [
+   "msg:20260805-9-3bfa7",
+   "pr_reverted",
+   "pr:github_com_salesforce_VizForce_pull_28"
+  ],
+  [
+   "msg:20260820-10-ca37c",
+   "pr_reverted",
+   "pr:github_com_salesforce_VizForce_pull_32"
+  ],
+  [
+   "msg:20260903-9-cafcb",
+   "pr_to_merge",
+   "pr:github_com_salesforce_VizForce_pull_39"
+  ],
+  [
+   "msg:20260904-3-9ec25",
+   "pr_on_hold",
+   "pr:github_com_salesforce_VizForce_pull_39"
+  ],
+  [
+   "msg:20261203-0-0080b",
+   "issue_resolved",
+   "iss:VizForce:6f340a30a8"
+  ]
+ ],
+ "only_live": [
+  [
+   "msg:20260511-7-c53f7",
+   "pr_to_merge",
+   "pr:github_com_salesforce_VizForce_pull_2"
+  ],
+  [
+   "msg:20260524-1-a16f4",
+   "pr_reverted",
+   "pr:github_com_salesforce_VizForce_pull_2"
+  ],
+  [
+   "msg:20260524-4-a3a76",
+   "pr_on_hold",
+   "pr:github_com_salesforce_VizForce_pull_2"
+  ],
+  [
+   "msg:20260524-5-93d38",
+   "pr_on_hold",
+   "pr:github_com_salesforce_VizForce_pull_2"
+  ],
+  [
+   "msg:20260524-7-de549",
+   "pr_reverted",
+   "pr:github_com_salesforce_VizForce_pull_2"
+  ],
+  [
+   "msg:20260524-8-bf5aa",
+   "pr_reverted",
+   "pr:github_com_salesforce_VizForce_pull_2"
+  ],
+  [
+   "msg:20260527-1-57a62",
+   "pr_to_close",
+   "pr:github_com_salesforce_VizForce_pull_4"
+  ],
+  [
+   "msg:20260527-5-893fa",
+   "pr_to_close",
+   "pr:github_com_salesforce_VizForce_pull_4"
+  ],
+  [
+   "msg:20260529-4-f6628",
+   "pr_reverted",
+   "pr:github_com_salesforce_VizForce_pull_5"
+  ],
+  [
+   "msg:20260529-6-20b3d",
+   "pr_reverted",
+   "pr:github_com_salesforce_VizForce_pull_5"
+  ],
+  [
+   "msg:20260529-7-cc499",
+   "pr_reverted",
+   "pr:github_com_salesforce_VizForce_pull_5"
+  ],
+  [
+   "msg:20260612-6-a1a26",
+   "pr_to_close",
+   "pr:github_com_salesforce_VizForce_pull_8"
+  ],
+  [
+   "msg:20260612-7-034eb",
+   "pr_to_close",
+   "pr:github_com_salesforce_VizForce_pull_8"
+  ],
+  [
+   "msg:20260613-0-2129b",
+   "pr_on_hold",
+   "pr:github_com_salesforce_VizForce_pull_10"
+  ],
+  [
+   "msg:20260613-12-10d0f",
+   "pr_reverted",
+   null
+  ],
+  [
+   "msg:20260613-7-3d305",
+   "pr_reverted",
+   "pr:github_com_salesforce_VizForce_pull_10"
+  ],
+  [
+   "msg:20260613-8-32a5a",
+   "pr_reverted",
+   "pr:github_com_salesforce_VizForce_pull_10"
+  ],
+  [
+   "msg:20260613-9-d1c3a",
+   "pr_reverted",
+   null
+  ],
+  [
+   "msg:20260617-9-9a372",
+   "pr_to_merge",
+   null
+  ],
+  [
+   "msg:20260701-10-4c3fa",
+   "pr_to_close",
+   null
+  ]
+ ]
+}

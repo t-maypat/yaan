@@ -28,6 +28,9 @@ A review of the whole project in December listed 31 findings. These are the fixe
 - **Admin page:** dead letters had no reason, and what you had just done didn't show.
 - Notion text inside toggles, columns, tables and nested lists; Notion people by name and email; a vague "the login bug is fixed" no longer closes one of four login tickets; approvals are no longer limited to six a minute; a link inside a generated query was taken for a comment.
 
+#### Published
+- Two evaluation results from October that had been left out: a fairer baseline (plain RAG that is also given the customer and people directory: 17.6 on held-out, so Yaan's lead is 46 points, not 54), and how far the live path a team runs agrees with the batch path the scores come from (83% of final states on one product). [eval/report.md](eval/report.md) §3b and §3e.
+
 #### Added
 - `yaan connectors check`, and the same once a day in the worker: the state of every ticket and pull request changed lately, in Jira, Linear, GitHub and GitLab, against Yaan's. Differences show on the Admin page, `/health` and `/metrics`. `yaan connectors backfill --again` reads a window again in full.
 - A first page that says what to do while there is nothing to ask about, and what the worker is reading. Who is signed in, with a way to sign out.

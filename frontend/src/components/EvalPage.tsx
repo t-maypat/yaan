@@ -8,6 +8,7 @@ const SYSTEM_WORDS: Record<string, string> = {
   yaan: "Yaan",
   "yaan-unvalidated": "Yaan's first answers, as written (no validator, no abstention line)",
   "yaan-search": "Yaan without graph tools (search and read only)",
+  "baseline-meta": "Plain RAG, also given the customer and people directory",
   baseline: "Plain RAG baseline",
 };
 const CATS: [string, string][] = [

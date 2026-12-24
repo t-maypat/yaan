@@ -160,11 +160,14 @@ On 7 [HERB](https://arxiv.org/abs/2506.23139) products never looked at while bui
 | System | Score (held-out) | Unanswerable declined | Quotes verified |
 |---|---|---|---|
 | Plain RAG baseline | 9.6 | 80.0% | 98.5% |
+| Plain RAG, also given the customer and people directory | 17.6 | 71.9% | 98.8% |
 | Yaan without graph tools | 24.2 | 81.9% | 100% |
 | **Yaan** | **63.6** | 76.7% | **100%** |
 | *HERB paper's best agent (GPT-4o), for context* | *43.4* | *29.3%* | |
 
-Removing the graph tools drops the same agent from 63.6 to 24.2: a paired difference of 39.4 points, 95% interval 32.6–46.2. Graph lookups take 3–28 ms each; an answer costs about $0.003. Method, ablations, the stale-answer test and error analysis: [eval/report.md](eval/report.md).
+Removing the graph tools drops the same agent from 63.6 to 24.2: a paired difference of 39.4 points, 95% interval 32.6–46.2. Against plain RAG with the directory it is 46.0 points (40.0–52.0). Graph lookups take 3–28 ms each; an answer costs about $0.003.
+
+These scores are for HERB's history read in one go. A running Yaan reads messages as they arrive, and on the product where we compared the two, 83% of issues and pull requests ended in the same state. Method, ablations, the stale-answer test, error analysis and that comparison: [eval/report.md](eval/report.md).
 
 ## Built on FalkorDB
 
