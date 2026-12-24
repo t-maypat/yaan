@@ -5,7 +5,7 @@ Every query Yaan runs is one parameterized statement in its own file under [`bac
 FalkorDB features these queries rely on: Cypher over a property graph, range indexes on ids, a full-text index (English stemming) and an HNSW vector index on chunks, native `algo.pageRank`, `algo.betweenness`, `algo.labelPropagation` and `shortestPath`, `GRAPH.RO_QUERY` with a read-only ACL user, per-query timeouts, and `GRAPH.COPY` for the resettable demo graph.
 
 <!-- queries -->
-258 queries, one parameterized statement per file in [`backend/queries/`](../backend/queries/), each with a fixture test.
+260 queries, one parameterized statement per file in [`backend/queries/`](../backend/queries/), each with a fixture test.
 
 **Schema (indexes, applied and verified by `yaan schema`)** (1)
 
@@ -156,7 +156,7 @@ FalkorDB features these queries rely on: Cypher over a property graph, range ind
 | [`upsert_teams.cypher`](../backend/queries/upsert_teams.cypher) | team nodes, one per VP group in the hierarchy (D026) |
 | [`upsert_tombstones.cypher`](../backend/queries/upsert_tombstones.cypher) | a content-free record of each forgotten item (id, kind, when, why), so a sync, sweep or backfill doesn't bring it back (F2, D125) |
 
-**Reads: agent tools, the API, the Sentinel, connectors, permissions** (129)
+**Reads: agent tools, the API, the Sentinel, connectors, permissions** (131)
 
 | Query | Purpose |
 |---|---|
@@ -259,6 +259,7 @@ FalkorDB features these queries rely on: Cypher over a property graph, range ind
 | [`person_teams.cypher`](../backend/queries/person_teams.cypher) | each person's team from the org chart (MEMBER_OF), to compare with the working groups (10.4, D064) |
 | [`person_truck.cypher`](../backend/queries/person_truck.cypher) | the products whose truck factor removes this person: losing them leaves most of that product's areas with no author (tool 4 person_profile, 10.3) |
 | [`pr_index.cypher`](../backend/queries/pr_index.cypher) | every pull request of the product's own with only what a list filters on (its status, what the team said to do with it), newest first: a list too long to show in full is picked and counted from it (D149) |
+| [`pr_states.cypher`](../backend/queries/pr_states.cypher) | the end of each of these pull requests' chain of states, for the daily comparison with GitHub and GitLab (D154) |
 | [`precedent_candidates.cypher`](../backend/queries/precedent_candidates.cypher) | every extracted decision that isn't a plain report, with what it is about (issue title + description, or PR title): the input for PRECEDENT_FOR by similarity (10.6, D066) |
 | [`product_aliases.cypher`](../backend/queries/product_aliases.cypher) | a product's codenames (from renamed channels), so the live linker finds "abAIX" as CollaborateForce (D113) |
 | [`product_areas.cypher`](../backend/queries/product_areas.cypher) | a product's areas (components and work items) with their names, aliases and authors: who_knows matches a topic against them (10.7) |
@@ -283,6 +284,7 @@ FalkorDB features these queries rely on: Cypher over a property graph, range ind
 | [`subject_product.cypher`](../backend/queries/subject_product.cypher) | the product an issue or pull request belongs to, for the API's lineage endpoint |
 | [`suppressed_ids.cypher`](../backend/queries/suppressed_ids.cypher) | which of these hashed person ids were erased: their items stay out (F2, D125) |
 | [`thread_context.cypher`](../backend/queries/thread_context.cypher) | a thread reply's conversation: the earlier replies of its thread, newest first; the root comes from message_context (F1, D126) |
+| [`tracker_states.cypher`](../backend/queries/tracker_states.cypher) | every issue with a ticket in one tracker ("jira:") and what that tracker last said of it, for the daily comparison with the tracker itself (D154) |
 | [`unlink_channel_members.cypher`](../backend/queries/unlink_channel_members.cypher) | a person left a private channel (or was removed): they stop seeing it (H1, D109) |
 | [`viewer_channels.cypher`](../backend/queries/viewer_channels.cypher) | the channels a person belongs to (they posted there), for viewer-scoped answers (W7) |
 | [`viewer_meetings.cypher`](../backend/queries/viewer_meetings.cypher) | the meetings a person attended or spoke in, for viewer-scoped answers (W7) |

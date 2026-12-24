@@ -17,7 +17,7 @@ from typing import Any
 import httpx
 
 from app import db, org
-from app.connectors import base, render
+from app.connectors import base, render, truth
 from app.connectors.base import ConnectorError, Item, Maps
 from app.ingest.expertise import code_areas
 from app.ingest.normalize import Artifact
@@ -124,6 +124,22 @@ class GitHubConnector:
             if len(fresh) < len(prs) or len(prs) < 50:  # sorted by update: the rest is older
                 self.kept.done()
                 return items
+            page += 1
+
+    def states(self, since_ms: int) -> list[truth.State]:
+        """Every pull request changed since then and how it stands, from the list alone (D154)."""
+        out: list[truth.State] = []
+        page = 1
+        while True:
+            path, sort = f"/repos/{self.repo}/pulls", {"sort": "updated", "direction": "desc"}
+            prs = self._get(path, state="all", **sort, per_page=100, page=page)
+            fresh = [p for p in prs if (ms(p["updated_at"]) or 0) > since_ms]
+            for p in fresh:
+                state = "merged" if p.get("merged_at") else p["state"]
+                times = ms(p["created_at"]) or 0, ms(p["updated_at"]) or 0
+                out.append(truth.State(self.pr_id(p["number"]), state, *times))
+            if len(fresh) < len(prs) or len(prs) < 100:
+                return out
             page += 1
 
     def pages(self, path: str) -> list[dict[str, Any]]:

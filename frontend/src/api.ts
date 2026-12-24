@@ -279,9 +279,18 @@ export type Me = {
 };
 export const getMe = () => getJson<Me>("/me");
 
+export type TruthCheck = {
+  error?: string; // the tool couldn't be asked
+  compared?: number;
+  agree?: number;
+  missing_ids?: string[];
+  differing?: { id: string; tool: string; yaan: string }[];
+};
 // Admin (21.7, D133)
 export type AdminOverview = {
   worker: { status: string; why?: string | null; warning?: string | null; working?: string | null };
+  // the last daily comparison with Jira, Linear, GitHub and GitLab; {} before the first
+  check: { at_ms?: number; sources?: Record<string, TruthCheck> };
   // FalkorDB's memory against its cap and how it persists (22.3, D136); `error` when INFO failed
   storage: {
     used_mb?: number;

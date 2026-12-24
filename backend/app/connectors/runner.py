@@ -106,12 +106,16 @@ def why(e: BaseException) -> str:
 
 
 def sync(
-    connectors: list[Connector], graph: str | None = None, sweep_days: float | None = None
+    connectors: list[Connector],
+    graph: str | None = None,
+    sweep_days: float | None = None,
+    again: bool = False,
 ) -> dict[str, Any]:
     """One round: forget what the sources deleted, ingest what changed, then deliver approved
     actions. Fails loudly per item: an item the live path refuses becomes a dead letter; one
     that may still go in waits. `sweep_days`: reconcile every connector that can with its
-    source that far back, now (`yaan connectors reconcile`)."""
+    source that far back, now (`yaan connectors reconcile`). `again`: also what is already in at
+    its version (`backfill --again`, after the check found something wrong)."""
     graph = live.demo_graph(graph)
     if org.active():
         prepare(graph, connectors)
@@ -183,6 +187,8 @@ def sync(
         items.sort(key=lambda i: (i.artifact.ts_ms or 0, i.artifact.id))
         returned = {i.artifact.id for i in items}
         have = live.versions(graph, sorted(returned))  # what is in, and at which version
+        if again:
+            have, mine["seen"] = dict.fromkeys(have), {}
         # forgotten, or by an erased person: skipped before the live path, so no dead letter
         # ever keeps their words (D125)
         stop = forget.blocked([i.artifact for i in items], graph) if items else {}
@@ -338,12 +344,17 @@ def first_cursor(c: Connector, now_ms: int | None = None) -> int:
 
 
 def backfill(
-    connectors: list[Connector], graph: str | None, days: float, spend: bool = False
+    connectors: list[Connector],
+    graph: str | None,
+    days: float,
+    spend: bool = False,
+    again: bool = False,
 ) -> dict[str, Any]:
     """Reach `days` back (D114). Without `spend`, a dry run: what each tool holds in that
     window and what extracting it would cost. With it, each connector's cursor moves back
     to there and one sync round ingests it (in saved chunks; items already in are skipped,
-    and the daily spend cap still stops the model: what waits goes in on later rounds)."""
+    unless `again`, and the daily spend cap still stops the model: what waits goes in on later
+    rounds)."""
     graph = live.demo_graph(graph)
     since = int(time.time() * 1000) - int(days * 86_400_000)
     report: dict[str, Any] = {"graph": graph, "since_ms": since, "sources": {}}
@@ -355,7 +366,7 @@ def backfill(
         reach[key] = max(since, cut) if cut is not None else since
         items = c.fetch(reach[key])
         have = live.versions(graph, sorted({i.artifact.id for i in items}))
-        new = [i for i in items if (have.get(i.artifact.id) or -1) < i.updated_ms]
+        new = [i for i in items if again or (have.get(i.artifact.id) or -1) < i.updated_ms]
         products |= {i.artifact.product_hint for i in items}
         arts = sorted((i.artifact for i in new if i.events is None), key=lambda a: a.ts_ms or 0)
         report["sources"][key] = {
@@ -378,7 +389,7 @@ def backfill(
         mine["since_ms"] = min(mine["since_ms"] or start, start)
         mine["reach_ms"] = min(mine.get("reach_ms") or start, start)
     save_state(graph, state)
-    report["sync"] = sync(connectors, graph)
+    report["sync"] = sync(connectors, graph, again=again)
     return report
 
 
@@ -741,7 +752,14 @@ def one_round(
     for r in report["rewound"]:
         say(f"{r['source']}: {r['why']}")
     unposted = post_cards(engine.list_alerts("open", graph=graph), bot, graph, say) if bot else None
-    slow = slow_fold(report)
+    from app.connectors import truth
+
+    try:  # daily: does the graph say what the tools say (D154)?
+        if (compared := truth.run_if_due(connectors, graph)) is not None:
+            say(f"compared with the tools: {json.dumps(compared['sources'])}")
+    except Exception as e:  # its own trouble, never the round's
+        say(f"the comparison with the tools failed: {why(e)}")
+    slow = slow_fold(report) or truth.warning(truth.last(graph))
     try:  # a graph nearing its memory cap, before writes stop (22.3)
         slow = slow or db.memory_warning()
     except Exception as e:  # INFO failed: the round's own errors already say why

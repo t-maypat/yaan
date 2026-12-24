@@ -158,6 +158,13 @@ def test_a_prs_history_is_githubs_own_events_and_a_read_goes_on_after_a_rate_lim
     assert pr[1].meta["paths"] == ["src/billing/api"]  # the part of the code it changed (D152)
 
 
+def test_the_daily_check_reads_the_list_only(conn):
+    """D154: how every changed pull request stands, in one call."""
+    states = {s.ref: s.state for s in conn.states(0)}
+    assert states == {conn.pr_id(1): "merged", conn.pr_id(2): "open"}
+    assert [s.ref for s in conn.states(github.ms("2027-03-14T00:00:00Z"))] == [conn.pr_id(2)]
+
+
 def test_a_merge_time_needs_no_events(conn):
     """A token that can't read a PR's events still gets the merge from the PR itself."""
     [merged] = [i.artifact for i in conn.fetch(0) if i.artifact.meta["number"] == 1]

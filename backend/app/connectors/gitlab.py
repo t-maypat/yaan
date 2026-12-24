@@ -31,7 +31,7 @@ from urllib.parse import quote
 import httpx
 
 from app import db
-from app.connectors import base, render
+from app.connectors import base, render, truth
 from app.connectors.base import ConnectorError, Item, Maps
 from app.connectors.experimental import HttpConnector, to_iso, to_ms
 from app.ingest.expertise import code_areas
@@ -108,6 +108,21 @@ class GitLabConnector(HttpConnector):
             if len(mrs) < 50:
                 self.kept.done()
                 return items
+            page += 1
+
+    def states(self, since_ms: int) -> list[truth.State]:
+        """Every merge request changed since then and how it stands, from the list (D154)."""
+        out: list[truth.State] = []
+        page = 1
+        while True:
+            params = {"state": "all", "updated_after": to_iso(since_ms), "per_page": 100}
+            mrs = self._req("GET", f"{self.api}/merge_requests", params={**params, "page": page})
+            for mr in mrs:
+                state = mr["state"] if mr["state"] in ("merged", "closed") else "open"
+                times = to_ms(mr["created_at"]), to_ms(mr["updated_at"])
+                out.append(truth.State(self.pr_id(mr["iid"]), state, *times))
+            if len(mrs) < 100:
+                return out
             page += 1
 
     def read(self, mr: dict[str, Any]) -> Item:

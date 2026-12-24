@@ -33,7 +33,7 @@ from typing import Any
 import httpx
 
 from app import db
-from app.connectors import base, render
+from app.connectors import base, render, truth
 from app.connectors.base import ConnectorError, Item, Maps
 from app.connectors.experimental import HttpConnector, to_iso, to_ms
 
@@ -68,6 +68,14 @@ SETTLED = {  # WorkflowState.type -> what moving into it means
     "canceled": "issue_dismissed",
     "duplicate": "issue_dismissed",
 }
+STATES = """
+query States($filter: IssueFilter, $after: String) {
+  issues(first: 100, after: $after, orderBy: updatedAt, filter: $filter) {
+    nodes { identifier createdAt updatedAt state { type } }
+    pageInfo { hasNextPage endCursor }
+  }
+}
+"""
 VIEWER = "query { viewer { id } }"
 COMMENT = """
 mutation CommentCreate($input: CommentCreateInput!) {
@@ -145,6 +153,20 @@ class LinearConnector(HttpConnector):
                 return items
             after = page["pageInfo"]["endCursor"]
 
+    def states(self, since_ms: int) -> list[truth.State]:
+        """Every issue changed since then and whether it is done, from the list alone (D154)."""
+        flt = {"team": {"key": {"eq": self.team}}, "updatedAt": {"gt": to_iso(since_ms)}}
+        out, after = [], None
+        while True:
+            page = self._gql(STATES, {"filter": flt, "after": after})["issues"]
+            for i in page["nodes"]:
+                state = "done" if (i.get("state") or {}).get("type") in SETTLED else "open"
+                ref = f"linear:{i['identifier']}"
+                out.append(truth.State(ref, state, to_ms(i["createdAt"]), to_ms(i["updatedAt"])))
+            if not page["pageInfo"]["hasNextPage"]:
+                return out
+            after = page["pageInfo"]["endCursor"]
+
     def moves(self, issue: dict[str, Any]) -> list[dict[str, Any]]:
         """Every change of state that settles or reopens the issue, oldest first: what it means,
         the states' names, when, and who made it (None: an automation)."""
@@ -175,7 +197,13 @@ class LinearConnector(HttpConnector):
                 actor = (h.get("actor") or {}).get("id")
                 by = self.who(actor) if actor else None
                 out.append(move(f"change-{h['id']}", kind, new["name"], h["createdAt"], by))
-        return sorted(out, key=lambda m: to_ms(m["at"]))
+        out.sort(key=lambda m: to_ms(m["at"]))
+        settled = bool(out) and out[-1]["kind"] != "issue_reopened"
+        now = SETTLED.get((issue.get("state") or {}).get("type"))
+        if now and not settled:  # no move says so: created as done, or imported (D154)
+            at = issue.get("completedAt" if now == "issue_resolved" else "canceledAt")
+            out.append(move("state", now, issue["state"]["name"], at or issue["createdAt"]))
+        return out
 
     def normalize(
         self, issue: dict[str, Any], channel_name: str, moves: list[dict[str, Any]]

@@ -577,7 +577,7 @@ def admin_overview(request: Request) -> dict:
     (D136), dead letters (without their items), sign-in tokens (without secrets), today's
     spend, and people met but not listed."""
     from app import llm, org
-    from app.connectors import runner
+    from app.connectors import runner, truth
 
     admin_only(request)
     g = graph()
@@ -588,6 +588,7 @@ def admin_overview(request: Request) -> dict:
         store = {"error": f"{type(e).__name__}: {e}"[:200]}
     return {
         "worker": runner.worker_health(g),
+        "check": truth.last(g),  # the graph against the tools themselves (D154)
         "storage": store,
         "dead_letters": runner.dead_letters(g),
         "tokens": auth.listing(),
@@ -844,6 +845,8 @@ METRIC_HELP = {
     "yaan_worker_fold_seconds_max": ("gauge", "the slowest fold in the worker's last round"),
     "yaan_dead_letters": ("gauge", "items a connector couldn't ingest (listing caps at 200)"),
     "yaan_connector_backoff": ("gauge", "1 while a tool is backed off after failing, by source"),
+    "yaan_truth_compared": ("gauge", "tickets and pull requests in the last check, by source"),
+    "yaan_truth_mismatches": ("gauge", "of those, missing here or in another state, by source"),
 }
 
 
@@ -853,7 +856,7 @@ def metrics(request: Request) -> Response:
     today's spend, and the connector worker's counters from its heartbeat. For admins, or a
     scraper sending YAAN_METRICS_TOKEN as a bearer token (not a person's token)."""
     from app import llm
-    from app.connectors import runner
+    from app.connectors import runner, truth
 
     s = get_settings()
     scheme, _, sent = (request.headers.get("authorization") or "").partition(" ")
@@ -900,6 +903,11 @@ def metrics(request: Request) -> Response:
         for name in ("rounds_total", "round_seconds", "fold_seconds_max"):
             if name in counted:
                 out.append((f"yaan_worker_{name}", {}, counted[name]))
+    for source, s in sorted((truth.last(g).get("sources") or {}).items()):
+        if not s.get("error"):
+            wrong = s["missing"] + s["differ"]
+            out.append(("yaan_truth_compared", {"source": source}, s["compared"]))
+            out.append(("yaan_truth_mismatches", {"source": source}, wrong))
     now_ms = time.time() * 1000
     for source, mine in sorted(runner.load_state(g).items()):
         if isinstance(mine, dict) and "since_ms" in mine:

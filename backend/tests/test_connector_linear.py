@@ -157,6 +157,17 @@ def test_an_issues_moves_come_from_its_history(conn, monkeypatch):
         conn.fetch(0)
 
 
+def test_the_daily_check_and_an_issue_created_as_done(conn, monkeypatch):
+    """D154: no move says it is done: its state does."""
+    [s] = conn.states(0)
+    assert (s.ref, s.state) == ("linear:ENG-12", "done")
+    empty = {"issue": {"history": {"nodes": []}}}
+    monkeypatch.setattr(conn, "_gql", lambda q, v=None: empty)
+    [move] = conn.moves(ISSUE)
+    assert (move["kind"], move["at"]) == ("issue_resolved", ISSUE["completedAt"])
+    assert conn.moves(ISSUE | {"state": {"name": "Todo", "type": "unstarted"}}) == []
+
+
 def test_the_cursor_filters_by_updated_at(conn):
     conn.fetch(to_ms("2027-03-13T00:00:00Z"))
     flt = conn.seen["queries"][0]["variables"]["filter"]

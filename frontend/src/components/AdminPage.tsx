@@ -96,6 +96,9 @@ export function AdminPage() {
         <Tile label="Graph memory" value={memory} note={storage.warning ?? disk} />
       </dl>
 
+      <h2 className="font-semibold mt-10 mb-2">Does Yaan say what your tools say?</h2>
+      <Truth check={data.check} />
+
       <h2 className="font-semibold mt-10 mb-2">Dead letters</h2>
       {data.dead_letters.length ? (
         <>
@@ -200,6 +203,33 @@ export function AdminPage() {
 
       <AuditLog name={name} />
     </section>
+  );
+}
+
+// The daily comparison with the tools themselves (D154): tickets and pull requests changed in the
+// last week, and the ones that stand here otherwise.
+function Truth({ check }: { check: AdminOverview["check"] }) {
+  const sources = Object.entries(check.sources ?? {});
+  if (!sources.length)
+    return <p className="text-muted">Not compared yet: the worker asks Jira, Linear, GitHub and GitLab once a day.</p>;
+  return (
+    <ul className="text-[0.92rem]">
+      {sources.map(([source, s]) => (
+        <li key={source} className="border-b border-rule py-1">
+          <span className="flex gap-4">
+            <span className="font-mono text-[0.85em]">{source}</span>
+            <span className="ml-auto">{s.error ? `couldn't be asked: ${s.error}` : `${s.agree} of ${s.compared} agree`}</span>
+          </span>
+          {!!s.missing_ids?.length && <span className="block text-muted break-all">Not here: {s.missing_ids.join(", ")}</span>}
+          {s.differing?.map((d) => (
+            <span key={d.id} className="block text-muted break-all">
+              {d.id}: {d.tool} there, {d.yaan} here
+            </span>
+          ))}
+        </li>
+      ))}
+      <li className="text-muted py-1">Last compared {day(new Date(check.at_ms ?? 0).toISOString())} UTC.</li>
+    </ul>
   );
 }
 

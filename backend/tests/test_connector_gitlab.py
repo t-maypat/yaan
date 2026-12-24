@@ -97,6 +97,11 @@ def test_merge_requests_come_in_as_prs_with_notes_as_reviews(conn):
     assert conn.seen["get"][1]["updated_after"] == "2027-03-13T00:00:00Z"
 
 
+def test_the_daily_check_reads_the_list_only(conn):
+    [s] = conn.states(to_ms("2027-03-13T00:00:00Z"))
+    assert (s.ref, s.state, s.updated_ms) == (conn.pr_id(11), "merged", to_ms(MR["updated_at"]))
+
+
 def test_when_a_merge_request_closed_reopened_and_merged_is_what_gitlab_says(conn):
     """D148: closings and reopenings from its state events, the merge from the MR itself."""
     who = {"username": "hannah"}

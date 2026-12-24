@@ -5,6 +5,7 @@ only the graph writes are replaced (an item's events replace its old ones, as in
 Then the same facts on the real server (marked db)."""
 
 import datetime as dt
+import random
 import re
 import time
 from collections import Counter
@@ -15,7 +16,7 @@ import pytest
 from app import db, forget, org, retention
 from app.agent import access, tools
 from app.config import get_settings
-from app.connectors import base, runner
+from app.connectors import base, runner, truth
 from app.connectors.base import Maps
 from app.connectors.jira import JiraConnector
 from app.ingest import fold, resolve, structural
@@ -86,6 +87,7 @@ class FakeJira:
         self.tickets[key] = {
             "title": title,
             "text": text,
+            "status": "To Do",
             "created": self.now,
             "updated": self.now,
             "assignee": assignee,
@@ -98,6 +100,7 @@ class FakeJira:
 
     def move(self, key: str, by: str, old: str = "To Do", new: str = "Done") -> None:
         t = self.tickets[key]
+        t["status"] = new
         ids = {"To Do": "1", "Done": "3"}
         change = {"field": "status", "fromString": old, "toString": new}
         change |= {"from": ids[old], "to": ids[new]}
@@ -141,6 +144,10 @@ class FakeJira:
             "assignee": user(t["assignee"]) if t["assignee"] else None,
             "components": [],
             "issuetype": {"name": "Bug"},
+            "status": {
+                "name": t["status"],
+                "statusCategory": {"key": "done" if t["status"] == "Done" else "new"},
+            },
         }
 
 
@@ -331,6 +338,76 @@ def test_customers_are_the_ones_the_tracker_names(world):
     assert "hooli" not in hooli  # ids go to logs and tombstones: no words in them
 
 
+def test_after_any_history_yaan_says_what_jira_says(world):
+    """D154: the daily check, on random days in a tracker: tickets filed (some of them as done
+    already, or sharing a title), renamed, reassigned, commented on, closed and reopened by
+    anyone, and chat about them in between."""
+    rnd = random.Random(7)
+    keys = [f"OPS-{n}" for n in range(1, 13)]
+    world.jira.file("OPS-99", "Imported as done")  # and never touched: no change says so
+    world.jira.tickets["OPS-99"]["status"] = "Done"
+    for step in range(160):
+        jira, key = world.jira, rnd.choice(keys)
+        world.wait(rnd.random() * 3)
+        if key not in jira.tickets:
+            jira.file(key, rnd.choice(["Login fails", "Slow export", f"Bug {step}"]), "A1")
+            jira.tickets[key]["status"] = rnd.choice(["To Do", "To Do", "Done"])
+            continue
+        status, by = jira.tickets[key]["status"], rnd.choice(["A1", "B1", "P1"])
+        roll = rnd.random()
+        if roll < 0.4:
+            jira.move(key, by, old=status, new="To Do" if status == "Done" else "Done")
+        elif roll < 0.6:
+            jira.edit(key, title=rnd.choice(["Login fails", f"Renamed {step}"]), assignee=by)
+        elif roll < 0.8:
+            jira.comment(key, by, "any news?")
+        else:
+            kind = rnd.choice(["issue_resolved", "issue_reopened", "issue_reported"])
+            world.say(kind, rnd.choice([key, "Login fails"]), f"{key} or the login one")
+        if step % 5 == 0:
+            world.rounds(30)
+    world.rounds()
+    world.wait(1)
+    says = {i["ticket"]: i["tracker_status"] for i in world.yaan().values() if i.get("ticket")}
+    jira = {f"jira:{k}": "done" if t["status"] == "Done" else "open"
+            for k, t in world.jira.tickets.items()}  # fmt: skip
+    assert {k: "open" if v == "open" else "done" for k, v in says.items()} == jira
+    assert {s.ref: s.state for s in world.connector.states(0)} == jira
+
+
+def test_the_check_tells_a_gap_from_a_difference_and_from_silence(world, monkeypatch):
+    now, day = 100 * truth.DAY_MS, truth.DAY_MS
+    row = lambda ref, state, age: truth.State(ref, state, 1, now - age)  # noqa: E731
+    found = [
+        row("jira:OPS-1", "done", day),
+        row("jira:OPS-2", "done", day),  # Yaan still has it open
+        row("jira:OPS-3", "open", day),  # Yaan never heard of it
+        row("jira:OPS-4", "open", 60_000),  # a minute ago: the next round brings it
+    ]
+    have = {"jira:OPS-1": "done", "jira:OPS-2": "open"}
+    monkeypatch.setattr(truth, "ours", lambda refs, graph: have)
+
+    class Down:
+        name = "github"
+
+        def states(self, since_ms):
+            raise base.ConnectorError("GitHub GET /pulls: 401")
+
+    tool = type("T", (), {"name": "jira", "states": lambda self, since_ms: found})()
+    silent = type("T", (), {"name": "slack"})()  # nothing to compare
+    out = truth.check([tool, Down(), silent], "yaan_org", now_ms=now)
+    jira = out["sources"]["jira"]
+    assert (jira["compared"], jira["agree"], jira["missing"], jira["differ"]) == (3, 1, 1, 1)
+    assert jira["differing"] == [{"id": "jira:OPS-2", "tool": "done", "yaan": "open"}]
+    assert jira["missing_ids"] == ["jira:OPS-3"]
+    assert "401" in out["sources"]["github"]["error"] and set(out["sources"]) == {"jira", "github"}
+    assert truth.last("yaan_org") == out and "2 in jira" in truth.warning(out)
+    assert truth.run_if_due([tool], "yaan_org", now_ms=now + 1000) is None  # once a day
+    have |= {"jira:OPS-2": "done", "jira:OPS-3": "open", "jira:OPS-4": "open"}
+    fine = truth.run_if_due([tool], "yaan_org", now_ms=now + day)
+    assert truth.warning(fine) is None and fine["sources"]["jira"]["agree"] == 4
+
+
 def test_an_unchanged_ticket_costs_no_more_calls(world):
     """The window overlaps by an hour, so each round's list holds what the last ones held: its
     comments and history are read once, not every 30 seconds."""
@@ -455,6 +532,7 @@ def test_a_pull_request_read_again_keeps_only_the_states_its_record_gives(org_mo
         {"value": "approved", "since": 3 * DAY, "until": 20 * DAY},
         {"value": "merged", "since": 20 * DAY, "until": None},
     ]
+    assert truth.ours([again.id, "pr:x"], empty_graph) == {again.id: "merged"}
 
 
 @pytest.mark.db
@@ -477,6 +555,9 @@ def test_a_meeting_is_taken_in_and_read_by_who_was_there(org_mode, empty_graph):
     )
     out = live.ingest_artifact(a, empty_graph)
     assert out["events"] == [] and out["llm_cost_usd"] == 0  # searched and quoted, not extracted
+    assert live.versions(empty_graph, [a.id, "mtg:zoom-9"]) == {a.id: None}
+    live.mark_versions({a.id: 7}, empty_graph)  # taken in whole, at its source's version (D150)
+    assert live.versions(empty_graph, [a.id]) == {a.id: 7}
     assert access.Access(alice, empty_graph).allowed({a.id}) == {a.id}
     assert access.Access(bob, empty_graph).allowed({a.id}) == set()
     found = tools.search_artifacts("export times out", product_id="Acme", graph=empty_graph)
@@ -532,6 +613,7 @@ def test_a_ticket_keeps_its_key_and_what_the_tracker_says_in_the_graph(org_mode,
             "tracker": "done",
         }
     ]
+    assert truth.ours(["jira:OPS-1", "jira:OPS-9", "pr:x"], empty_graph) == {"jira:OPS-1": "done"}
     # the customer it names counts in a ranking, for whoever may read the ticket (D149)
     hooli = org.customer_id("Hooli")
     [top] = tools.rank("issues_reported", "Acme", graph=empty_graph)["ranking"]
