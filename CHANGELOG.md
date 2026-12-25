@@ -39,8 +39,8 @@ A review of the whole project in December listed 31 findings. These are the fixe
 - Dependabot, for the Python and web packages, the images and the CI actions.
 
 #### Changed
-- A heading, or a line ending in a colon, needs a citation when nothing cited stands under it.
-- The questions of an MCP client take the same answer slots and overall limit as the web page's, and what one answer may read has a limit.
+- A heading, or a line ending in a colon, needs a citation when nothing cited stands under it. In org mode its names, numbers and ids must also be found in what stands under it.
+- The questions of an MCP client take the same answer slots and overall limit as the web page's. In org mode a question that reads many long lists is answered from what fits, where it used to end in an error after its first turns were paid for.
 
 #### Upgrading
 - **Read your tickets and pull requests again once**, so old ones get their key, their real dates and the code they changed: `./yaan connectors backfill --days 365` prices it, `--yes` does it. Tickets, pull requests and their changes cost nothing; only comments are read by the model. An issue that came from a ticket gets a new id (`iss:<product>:jira-OPS-101`), so an open alert about the old one is withdrawn.

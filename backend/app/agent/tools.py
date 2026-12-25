@@ -582,8 +582,8 @@ def list_issues(
             if how and org.active():  # a team's own chat: the model may say it isn't certain
                 h["matched_by"] = how
         for key in ("ticket", "tracker_status"):  # only a tracker's issue has them (D148)
-            if r[key] is None:
-                del r[key]
+            if r.get(key) is None:
+                r.pop(key, None)
         if as_of:
             if "issue_status" not in states.get(r["id"], {}):
                 continue  # not reported yet at that moment

@@ -7,38 +7,71 @@ from types import SimpleNamespace
 
 import pytest
 
-from app import backup, limits, mcp_server, org
+from app import backup, limits, llm, mcp_server, org
 from app.agent import access, graph_query, loop, tools
 from app.config import REPO_ROOT
 
 
 # --- what one answer may read ---
-def run_tool(state: dict, size: int, monkeypatch) -> dict:
-    monkeypatch.setattr(loop, "call_tool", lambda *a: {"text": "x" * size})
-    turn = SimpleNamespace(tool_uses=[{"id": "t", "name": "list_prs", "input": {}}])
-    return loop.run_tools(turn, state, tools.Scope("W", None, "g"))[0]
+def long_answer(monkeypatch, text: str, turns: int = 7) -> tuple[dict, list[int]]:
+    """An answer that calls a tool on every turn, each result long, through the real guard on a
+    prompt's size (llm.worst_case, measured as llm.converse measures it)."""
+    asked: list[int] = []
+
+    def converse(*, system, messages, tools, **_):
+        size = len(system) + len(json.dumps(messages)) + len(json.dumps(tools))
+        llm.worst_case("claude-haiku-5-5", size, 8_000)  # raises past the limit
+        asked.append(size)
+        done = len(asked) > turns
+        uses = [] if done else [{"id": f"t{len(asked)}", "name": "list_prs", "input": {}}]
+        said = json.dumps({"answer_markdown": "Nothing.", "citations": [], "abstain": True})
+        thought = {"type": "text", "text": said if done else "x" * 1500}
+        numbers = dict.fromkeys(
+            ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"), 0
+        )
+        return SimpleNamespace(tool_uses=uses, text=said, content=[thought], cached=False,
+                               model="claude-haiku-5-5", cost_usd=0.0, **numbers)  # fmt: skip
+
+    monkeypatch.setattr(llm, "converse", converse)
+    monkeypatch.setattr(loop, "call_tool", lambda *a: {"text": text})
+    monkeypatch.setattr(tools, "only_product", lambda graph=None: None)
+    return loop.answer("What happened to everything?", "W", graph="g"), asked
 
 
-def test_an_answers_tool_results_fit_its_model_together(monkeypatch):
-    """Each result was bounded and their sum was not: eight long ones filled the context, and
-    the question ended in an error instead of an answer."""
-    names = ("seen", "texts", "urls", "related", "facts", "hidden", "trace")
-    state = {n: [] if n == "trace" else {} for n in names}
-    state |= {"seen": set(), "hidden": set(), "calls": 0, "chars": 0, "graph_query_errors": 0}
-    state["access"] = None
-    used = 0
-    for _ in range(6):
-        out = run_tool(state, 80_000, monkeypatch)
-        assert not out["is_error"]
-        used += len(out["content"])
-    assert state["chars"] == used <= loop.MAX_ANSWER_CHARS + 6 * 50  # the note on each cut one
-    last = run_tool(state, 10, monkeypatch)
-    assert last["is_error"] and "answer now" in last["content"]
+LONG = {
+    "plain": "x" * 80_000,
+    "quotes": '"id": "msg:1", ' * 6_000,
+    "another alphabet": "Экспорт снова не работает. " * 3_000,
+}
 
 
-def test_the_evaluations_longest_prompt_is_far_below_the_limit():
-    """78,099 tokens (dev and held-out runs): no published answer was cut by this."""
-    assert loop.MAX_ANSWER_CHARS > 78_099 * 4
+@pytest.mark.parametrize("kind", LONG)
+def test_a_long_answer_never_ends_in_an_error(monkeypatch, kind):
+    """Finding 22: five long results passed the limit on a prompt's size, and the question ended
+    in an error after its earlier turns were paid for. Quotes and other alphabets count for more."""
+    monkeypatch.setattr(org, "active", lambda: True)
+    out, asked = long_answer(monkeypatch, LONG[kind])
+    assert out["abstain"] and len(asked) == 8
+    limit = llm.PROMPT_LIMIT_TOKENS * llm.CHARS_PER_TOKEN_WORST
+    assert max(asked) <= limit - loop.ANSWER_RESERVE + 7 * 1_800  # its own words between results
+    assert out["trace"][0].get("error") is None  # the first ones were read
+
+
+def test_the_demo_reads_as_it_always_did(monkeypatch):
+    """Its cached turns are keyed on the bytes: nothing is cut but at one result's own limit."""
+    out, asked = long_answer(monkeypatch, "x" * 40_000, turns=3)
+    grew = [b - a for a, b in zip(asked, asked[1:], strict=False)]
+    assert len(set(grew)) == 1 and grew[0] > 40_000
+    with pytest.raises(llm.LLMError, match="cheap-price limit"):  # the guard itself still stands
+        long_answer(monkeypatch, "x" * 80_000)
+
+
+def test_a_result_is_cut_to_what_it_takes_in_the_request():
+    for text in ("plain " * 100, 'say "yes" ' * 100, "यान " * 100):
+        for room in (10, 250, 10_000):
+            kept = loop.cut_to(text, room)
+            assert loop.as_sent(kept) <= room and text.startswith(kept)
+            assert kept == text or loop.as_sent(text[: len(kept) + 1]) > room
 
 
 # --- one budget for every door ---

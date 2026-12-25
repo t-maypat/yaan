@@ -749,7 +749,7 @@ def one_round(
         say(f"out {r['id']} via {r['via']}: {r['ref']}")
     for r in report["unsent"]:
         say(f"unsent {r['id']}: {r['why']}")
-    for r in report["rewound"]:
+    for r in report.get("rewound") or []:
         say(f"{r['source']}: {r['why']}")
     unposted = post_cards(engine.list_alerts("open", graph=graph), bot, graph, say) if bot else None
     from app.connectors import truth
@@ -787,7 +787,7 @@ def post_cards(alerts: list[dict[str, Any]], bot: Any, graph: str, say=print) ->
     for alert in alerts:
         if not from_connector(alert) or alert["id"] in carded:
             continue
-        if oldest is not None and (alert.get("ts_ms") or 0) < oldest:
+        if oldest is not None and alert.get("ts_ms") and alert["ts_ms"] < oldest:
             carded[alert["id"]] = None
             late += 1
             continue

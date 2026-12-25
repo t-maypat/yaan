@@ -62,6 +62,30 @@ def test_an_intro_with_nothing_cited_under_it_is_a_statement():
     assert validator.clean(failed, report)[0]["abstain"]
 
 
+def test_a_teams_headings_are_held_to_what_stands_under_them():
+    """D153, org mode: a claim written as a heading over an unrelated cited line."""
+    cite = [(1, "msg:1", "revert PR 26")]
+
+    def problems(heading: str, strict: bool = True) -> list[str]:
+        a = answer(f"{heading}\n- PR 26 was reverted [1]", cite)
+        return validator.check(a, SEEN, TEXTS, strict=strict).uncited
+
+    for false in (
+        "## Dana Cole leaked the signing key in March",
+        "The outage was caused by Bob and cost the company 9 million dollars:",
+        "PR 26 and PR 31 were reverted:",
+        "7 pull requests were reverted:",
+    ):
+        assert problems(false) == [false]
+        assert problems(false, strict=False) == []  # the demo: something cited stands under it
+    for fine in ("## Reverted pull requests", "Their employee IDs are:", "PR 26 came back out:",
+                 "1 pull request was reverted:"):  # fmt: skip
+        assert problems(fine) == []
+    a = answer("## Dana Cole leaked the signing key\n- PR 26 was reverted [1]", cite)
+    cleaned, _ = validator.clean(a, validator.check(a, SEEN, TEXTS, strict=True))
+    assert cleaned["answer_markdown"] == "- PR 26 was reverted [1]"  # the cited line stays
+
+
 def test_a_marker_after_the_full_stop_still_counts():
     a = answer("PR 26 was reverted. [1]", [(1, "msg:1", "revert PR 26")])
     assert validator.check(a, SEEN, TEXTS).ok

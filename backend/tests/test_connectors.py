@@ -379,6 +379,9 @@ def test_a_first_read_of_old_history_posts_no_old_cards(offline, monkeypatch):
     assert posted == ["alert:1"] and "2 alert(s) about earlier changes" in said[-1]
     runner.post_cards(found, bot, "acme", said.append)
     assert posted == ["alert:1"]
+    undated = {"id": "alert:x", "artifact_id": aid, "ts_ms": None}  # not known to be old: posted
+    runner.post_cards([undated], bot, "acme", said.append)
+    assert posted == ["alert:1", "alert:x"]
 
 
 def test_a_long_round_shows_that_the_worker_is_alive(offline, monkeypatch):
