@@ -3,7 +3,7 @@
 # connector loop runs from this image as the `worker` service.
 #   docker compose --profile app up -d --build
 #   docker compose --profile app run --rm api yaan seed --from <snapshot path or URL>
-FROM node:24-alpine AS web
+FROM node:26-alpine AS web
 WORKDIR /web
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
