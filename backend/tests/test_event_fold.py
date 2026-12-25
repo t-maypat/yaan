@@ -5,6 +5,7 @@ order, ends in exactly the layer one full fold gives, and a second fold changes 
 
 import random
 import time
+from pathlib import Path
 
 import pytest
 
@@ -476,3 +477,20 @@ def test_a_layer_changed_behind_the_folds_back_is_written_in_full(base):
     before = layer(base)
     fold.forget_memo(base)
     assert layer(base) == before and fold.fold_product("W", base)["write"]["changed"] == 0
+
+
+def test_a_graph_from_an_early_version_loses_only_its_derived_layer(empty_graph):
+    """agent_company's extracted decision carries no product_id, as early versions wrote them."""
+    company = (Path(__file__).parent / "fixtures" / "agent_company.cypher").read_text("utf-8")
+    db.run_text(company, label="agent_company", graph=empty_graph, readonly=False)
+
+    def count(label: str) -> int:
+        text = f"MATCH (n:{label}) RETURN count(n) AS n LIMIT 1"
+        return db.run_text(text, label="test_read", graph=empty_graph).rows[0]["n"]
+
+    people, artifacts = count("Person"), count("Artifact")
+    assert fold.migrate_legacy(empty_graph) == 5  # 3 claims, 1 issue, 1 extracted decision
+    assert count("Claim") == count("Issue") == 0
+    assert count("Decision") == 2  # the pull request record's own stay
+    assert (count("Person"), count("Artifact")) == (people, artifacts)
+    assert fold.migrate_legacy(empty_graph) == 0

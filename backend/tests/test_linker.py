@@ -193,6 +193,20 @@ def test_the_meeting_speaker_is_the_right_ann_lee(linked):
 
 
 @pytest.mark.db
+def test_a_customer_and_a_company_named_in_a_message_are_linked_to_it(empty_graph, meta, widget):
+    msg = art("msg:cust", "CUST-0002 at Blue Wave reported it. Dee Fox agrees.")
+    everything = {"Widget": [*widget, msg]}
+    structural.load(structural.build_rows(meta, everything, 1), empty_graph)
+    linker.load(linker.build_rows(meta, everything)[0], empty_graph)
+    named = db.run_text(
+        "MATCH (:Artifact {id: 'msg:cust'})-[:MENTIONS]->(x) RETURN x.id AS id LIMIT 10",
+        label="test_read",
+        graph=empty_graph,
+    ).rows
+    assert {r["id"] for r in named} == {"CUST-0001", "CUST-0002", "co:bluewave"}
+
+
+@pytest.mark.db
 @pytest.mark.parametrize("name", linker.LOAD_ORDER)
 def test_link_queries_find_nodes_by_index(empty_graph, name):
     plan = " / ".join(db.explain(name, {"rows": [{}]}, graph=empty_graph))

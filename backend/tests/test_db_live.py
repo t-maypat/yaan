@@ -104,3 +104,29 @@ def test_a_complete_read_fails_at_its_cap_and_a_capped_read_says_it_was_cut(grap
     assert len(rows) == n - 1 and cut
     rows, cut = db.run_capped("list_products", {}, cap=n, graph=graph)
     assert len(rows) == n and not cut
+
+
+def test_the_sweep_reads_only_a_channels_own_recent_messages_from_its_source(empty_graph):
+    def write(text, **params):
+        db.run_text(text, params, label="test_write", graph=empty_graph, readonly=False)
+
+    def item(id_, channel="ch-a", kind="message", ts_ms=2000, root=None):
+        return {"id": id_, "channel": channel, "kind": kind, "ts_ms": ts_ms, "root": root}
+
+    write("CREATE (:Channel {id: 'ch-a'}), (:Channel {id: 'ch-b'})")
+    write(
+        "UNWIND $rows AS r MATCH (c:Channel {id: r.channel}) "
+        "CREATE (:Artifact {id: r.id, kind: r.kind, ts_ms: r.ts_ms, text: 'Hi', "
+        "thread_id: r.root})-[:IN_CHANNEL]->(c)",
+        rows=[
+            item("msg:slack-C1-2", root="msg:slack-C1-1"),
+            item("msg:slack-C1-0", ts_ms=500),  # before the window
+            item("msg:jira-OPS-1"),  # another tool's
+            item("msg:slack-C1-9", kind="doc"),  # not a message
+            item("msg:slack-C2-3", channel="ch-b"),  # another channel's
+        ],
+    )
+    params = {"channel_id": "ch-a", "since_ms": 1000, "prefix": "msg:slack-"}
+    assert db.run_all("held_messages", params, cap=100, graph=empty_graph) == [
+        {"id": "msg:slack-C1-2", "text": "Hi", "thread_id": "msg:slack-C1-1"}
+    ]

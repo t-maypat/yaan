@@ -242,3 +242,59 @@ R2_INDEXED = {
 def test_r2_queries_start_from_an_index(empty_graph, name):
     plan = " / ".join(db.explain(name, R2_INDEXED[name], graph=empty_graph))
     assert "Node By Index Scan" in plan, plan
+
+
+@pytest.mark.db
+def test_the_evidence_pane_draws_what_surrounds_a_cited_message(company):
+    out = loop.evidence_subgraph(["msg:r1"], company)
+    assert {(e["source"], e["rel"], e["target"]) for e in out["edges"]} == {
+        ("eid_b2", "AUTHORED", "msg:r1"),
+        ("msg:r1", "IN_PRODUCT", "Widget"),
+        ("msg:r1", "MENTIONS", "CUST-0001"),
+        ("clm:1", "FROM", "msg:r1"),
+        ("clm:1", "ABOUT", "iss:Widget:abc"),
+        ("iss:Widget:abc", "REPORTED_BY", "CUST-0001"),
+        ("CUST-0001", "WORKS_AT", "co:blue-wave"),
+        ("clm:1", "SUPPORTS", "dec:iss:Widget:abc/status:8000"),
+    }
+    assert [n["id"] for n in out["nodes"] if n["cited"]] == ["msg:r1"]
+
+
+@pytest.mark.db
+def test_the_validator_reads_every_text_a_quote_may_come_from(company):
+    texts = loop.graph_texts(["pr:w1", "msg:m5", "msg:gone"], company)
+    assert set(texts) == {"pr:w1", "msg:m5"}  # an unknown id has no text to quote
+    assert texts["msg:m5"] == ["Lunch?"]
+    assert {"Add export", "Adds CSV export.", "LGTM, approved!"} <= set(texts["pr:w1"])
+
+
+@pytest.mark.db
+def test_an_area_with_no_author_left_names_who_to_ask_through(company):
+    """Ann and Bo only discussed Charts. Who they work with is listed, best bridge first."""
+    db.run_text(
+        "MATCH (a:Area {id: 'area:Widget:c:charts'}), (ann:Person {id: 'eid_a1'}), "
+        "(bo:Person {id: 'eid_b2'}), (cy:Person {id: 'eid_c3'}) "
+        "SET bo.betweenness = 5.0, cy.betweenness = 1.0 "
+        "CREATE (ann)-[:KNOWS {author: false, score: 0.2, deliveries: 0}]->(a), "
+        "(bo)-[:KNOWS {author: false, score: 0.1, deliveries: 0}]->(a)",
+        label="test_write",
+        graph=company,
+        readonly=False,
+    )
+    out = tools.who_knows("Charts", "Widget", company)
+    assert [a["name"] for a in out["areas"]] == ["Charts"]
+    ties = [(c["id"], pytest.approx(c["ties"])) for c in out["connectors"]]
+    assert ties == [("eid_b2", 0.5), ("eid_c3", 0.8), ("eid_a1", 0.5)]
+    assert "area_connectors.cypher" in out["cypher"]
+
+
+@pytest.mark.db
+def test_the_metadata_baselines_directory_joins_customer_to_company(company):
+    from app.eval import baseline_rag
+
+    hit = {"text": "Slow export hurts CUST-0001 and CUST-0404.", "title": None}
+    out = baseline_rag.with_directory([{**hit, "authors": ["eid_b2"]}], company)
+    assert set(out[-1]["text"].split("\n")) == {
+        "CUST-0001: Dee Fox, customer at Blue Wave",
+        "eid_b2: Bo Chen, Engineering Lead",
+    }
