@@ -1,4 +1,4 @@
-// area_experts.cypher — the people who KNOW the given areas, best score first: degree-of-authorship, author flag, deliveries, discussion, recency score, PageRank rank (10.7)
+// area_experts.cypher — the people who KNOW the given areas, best score first: degree-of-authorship, author flag, deliveries, discussion, recency score, PageRank rank
 UNWIND $ids AS id
 MATCH (a:Area {id: id})<-[k:KNOWS]-(p:Person)
 RETURN a.id AS area_id, p.id AS id, p.name AS name, p.role AS role, p.pagerank_rank AS pagerank_rank,

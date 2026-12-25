@@ -1,4 +1,4 @@
-"""Jira Cloud connector (17.5, D073-D074): tickets in, comments out. REST v3, polling.
+"""Jira Cloud connector: tickets in, comments out. REST v3, polling.
 
 HERB has no tracker, so Yaan extracts issue states from chat with an LLM. A tracker states
 them outright: each ticket becomes messages in the bug channel the project maps to, with
@@ -7,12 +7,12 @@ deterministic events, so no LLM reads them (the live path still checks every quo
 - a status change -> `issue_resolved` (into a status of Jira's "done" category),
   `issue_dismissed` (the same, with a resolution or status like Won't Do, Declined…),
   `issue_reopened` (out of "done"), decided by whoever changed it. The category holds for any
-  workflow and language (D128); the English status names are the fallback when the categories
+  workflow and language; the English status names are the fallback when the categories
   can't be read;
 - a comment -> a message the extractor reads like any other ("it broke again").
 Every event carries its ticket's key, which is the issue's identity: a title may be shared, and
-may change (D148). Jira decided who may move a ticket, so its changes are facts, not claims.
-Org mode (D128): a ticket names a customer only by the `customer_pattern` connectors.yaml gives
+may change. Jira decided who may move a ticket, so its changes are facts, not claims.
+Org mode: a ticket names a customer only by the `customer_pattern` connectors.yaml gives
 (HERB's CUST-dddd is the demo's), and `issue_types` (e.g. [Bug, Incident]) limits which tickets
 are issues; the others come in as plain messages, with no status events.
 Out: a ticket comment on an issue a Jira ticket reported, or any draft aimed at a ticket's
@@ -106,7 +106,7 @@ def done_now(fields: dict[str, Any]) -> bool | None:
 
 class JiraConnector:
     name = "jira"
-    reads = ("tickets", "status changes", "comments")  # the README's table says this (D128)
+    reads = ("tickets", "status changes", "comments")  # the README's table says this
     writes = ("comments on the ticket",)
 
     def __init__(
@@ -142,7 +142,7 @@ class JiraConnector:
         return org.active() and self.maps.source("jira").get("visibility") == "synced"
 
     def sync_access(self) -> None:
-        """`visibility: synced` (D131): who may browse this project, then the channel's
+        """`visibility: synced`: who may browse this project, then the channel's
         readers: the people who may browse every project that feeds it. Needs Administer
         Projects on the project. Jira looks at its first 1,000 users only, so a bigger site is
         read short: fewer readers, never more."""
@@ -162,7 +162,7 @@ class JiraConnector:
         org.set_synced(self.graph, f"jira:{self.project}", False, readers.values())
         projects = [str(p) for p in self.maps.source("jira").get("projects") or [self.project]]
         known = org.synced(self.graph)
-        if all(f"jira:{p}" in known for p in projects):  # until every project is read: hidden
+        if all(f"jira:{p}" in known for p in projects):  # hidden until all are known
             members = set.intersection(*(set(known[f"jira:{p}"]["members"]) for p in projects))
             visibility = [{"id": self.channel, "visibility": "private"}]
             org.set_channel_access(self.graph, visibility, {self.channel: members})
@@ -186,7 +186,7 @@ class JiraConnector:
         if not artifact_id.startswith(prefix):
             return None
         project, number = artifact_id.removeprefix(prefix).split("-")[:2]
-        if project != self.project:  # another project's ticket: its own connector posts (D118)
+        if project != self.project:  # another project's ticket: its own connector posts
             return None
         return f"{project}-{number}"
 
@@ -229,7 +229,7 @@ class JiraConnector:
 
     def states(self, since_ms: int) -> list[truth.State]:
         """Every tracked ticket changed since then and whether it is done, from the list alone:
-        what the daily check compares the graph with (D154)."""
+        what the daily check compares the graph with."""
         minutes = int((time.time() * 1000 - since_ms) / 60000)
         out, token = [], None
         while True:
@@ -261,7 +261,7 @@ class JiraConnector:
                 return out
 
     def done_statuses(self) -> dict[str, bool]:
-        """Status id -> whether it is in Jira's "done" category, read once (D128). Empty when
+        """Status id -> whether it is in Jira's "done" category, read once. Empty when
         Jira won't say: the status names decide then."""
         if self._done is None:
             try:
@@ -407,7 +407,7 @@ class JiraConnector:
                 items.append(Item(b, updated_ms=stamp, events=[event]))
         now = done_now(f)
         if tracked and now is not None and now != settled:
-            # no change says so: filed or imported as done, or its status changed category (D154)
+            # no change says so: filed or imported as done, or its status changed category
             words = {(f["status"].get("name") or "").lower()}
             words.add(((f.get("resolution") or {}).get("name") or "").lower())
             kind = "issue_dismissed" if words & DISMISSED else "issue_resolved"
@@ -450,7 +450,7 @@ class JiraConnector:
         if key is None:
             return None
         mark = render.marker(action)
-        for c in self._paged(f"/rest/api/3/issue/{key}/comment"):  # sent before? (D110)
+        for c in self._paged(f"/rest/api/3/issue/{key}/comment"):  # sent before?
             if mark in adf_text(c.get("body")):
                 return f"{self.http.base_url}/browse/{key}?focusedCommentId={c['id']}"
         out = self._req(

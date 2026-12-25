@@ -1,5 +1,6 @@
-"""Phase 12.1: the /ask event stream and the rate limit (step 1, R1-8); the Inbox and live-demo
-endpoints (step 2, D058). No LLM, no DB: the Sentinel functions are faked."""
+"""The /ask event stream and the rate limit (step 1); the Inbox and live-demo
+endpoints (step 2). No LLM, no DB: the Sentinel functions are faked.
+"""
 
 import json
 import queue
@@ -14,7 +15,7 @@ from app.config import Settings
 from app.sentinel import approve, blast_radius, engine, live
 
 ASKED: list = []  # the as_of_ms each faked answer got
-VIEWERS: list = []  # and the viewer_id (W7)
+VIEWERS: list = []  # and the viewer_id
 
 
 def events(text: str) -> list[tuple[str, dict]]:
@@ -86,7 +87,7 @@ def test_ask_is_rate_limited_per_ip(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def fresh_limits(monkeypatch):
-    """Each test starts with empty windows, so the module-wide guards (D081) don't leak."""
+    """Each test starts with empty windows, so the module-wide guards don't leak."""
     monkeypatch.setattr(main, "ask_daily_limiter", main.RateLimiter(1000, window=86_400))
     monkeypatch.setattr(main, "ask_global_limiter", main.RateLimiter(1000))
     monkeypatch.setattr(main, "ask_slots", threading.BoundedSemaphore(4))
@@ -140,7 +141,7 @@ def test_a_busy_refusal_does_not_use_up_the_askers_limits(monkeypatch):
     assert slots.acquire(blocking=False)
     assert client.post("/ask", json={"question": "Which bugs?"}).status_code == 503
     slots.release()
-    assert client.post("/ask", json={"question": "Which bugs?"}).status_code == 200  # D098
+    assert client.post("/ask", json={"question": "Which bugs?"}).status_code == 200
     assert client.post("/ask", json={"question": "Which bugs?"}).status_code == 429
     assert slots.acquire(blocking=False)  # a rate-limited request gave its slot back too
 
@@ -285,7 +286,7 @@ def test_approve_and_dismiss_go_to_the_demo_graph_and_errors_are_409(monkeypatch
     r = client.post("/alerts/approve", json={**body, "alert_id": "closed"})
     assert r.status_code == 409 and "not open" in r.json()["detail"]
     assert {c[3] for c in calls} == {"lore_demo"}
-    # the edited text a connector would post is bounded (D098)
+    # the edited text a connector would post is bounded
     huge = {**body, "edits": {"act:1": "x" * 4001}}
     assert client.post("/alerts/approve", json=huge).status_code == 422
     many = {**body, "edits": {f"act:{i}": "ok" for i in range(51)}}
@@ -294,7 +295,7 @@ def test_approve_and_dismiss_go_to_the_demo_graph_and_errors_are_409(monkeypatch
 
 
 def test_a_graph_being_written_to_is_a_wait_not_an_error(monkeypatch):
-    """D150: the worker may hold the graph's lock through a big round. An approval, or a
+    """The worker may hold the graph's lock through a big round. An approval, or a
     replay of dead letters, then says to try again (it was a 500, and the replay took the lock
     twice: it waited for itself, and could never work)."""
     from app.connectors import runner
@@ -373,7 +374,7 @@ def test_ask_passes_the_timelines_as_of_moment(monkeypatch):
     assert ASKED[-1] == 1_800_000_000_000
     assert client.post("/ask", json={"question": "Status?", "as_of_ms": -1}).status_code == 422
     client.post("/ask", json={"question": "Status?", "viewer_id": "eid_1a2b3c4d"})
-    assert VIEWERS[-1] == "eid_1a2b3c4d"  # W7: answered as that person
+    assert VIEWERS[-1] == "eid_1a2b3c4d"  # answered as that person
     bad = client.post("/ask", json={"question": "Status?", "viewer_id": "Robert'); DROP"})
     assert bad.status_code == 422
 
@@ -430,7 +431,7 @@ def test_graph_health_and_eval_latest(monkeypatch):
 
 def test_a_public_demo_drops_what_fails_when_the_repair_isnt_cached(monkeypatch):
     """Cache-only mode can't run a repair turn it never saw: the answer still comes back,
-    with the failing sentence dropped, instead of an error (D099)."""
+    with the failing sentence dropped, instead of an error."""
     from app import llm
 
     first = json.dumps(

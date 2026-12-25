@@ -1,4 +1,4 @@
-// decision_precedents.cypher — the earlier decisions that are precedents for the given one (similar subject, same kind of decision), most similar first, with who decided and the evidence quote (10.6, D066)
+// decision_precedents.cypher — the earlier decisions that are precedents for the given one (similar subject, same kind of decision), most similar first, with who decided and the evidence quote
 MATCH (p:Decision)-[e:PRECEDENT_FOR {basis: 'similar_subject'}]->(:Decision {id: $decision_id})
 MATCH (p)-[:AFFECTS]->(s)
 OPTIONAL MATCH (p)-[:DECIDED_BY]->(by:Person)

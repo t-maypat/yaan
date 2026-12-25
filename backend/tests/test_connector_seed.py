@@ -1,5 +1,6 @@
-"""`yaan connectors seed` (17.7) against mocked Jira, GitHub, Notion and Slack: the calls come
-in story order, and everything written into a sandbox carries the rule-5 label."""
+"""`yaan connectors seed` against mocked Jira, GitHub, Notion and Slack: the calls come
+in story order, and everything written into a sandbox carries the rule-5 label.
+"""
 
 import json
 

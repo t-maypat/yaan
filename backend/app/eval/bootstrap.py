@@ -1,4 +1,4 @@
-"""Confidence intervals for the eval's headline numbers, from runs already judged ($0, D103).
+"""Confidence intervals for the eval's headline numbers, from runs already judged ($0).
 
 Each run's judged.jsonl has one verdict per question (its category and score, or for an
 unanswerable question whether it was declined). The questions are resampled with replacement

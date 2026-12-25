@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import __version__, db
-from app.cli import PENDING, main
+from app.cli import main
 from app.config import get_settings
 from app.main import app
 
@@ -19,7 +19,7 @@ class FakeClient:
             raise self.error
         return True
 
-    def info(self, section):  # 1 GB used of a 2 GB cap, snapshots only (22.3)
+    def info(self, section):  # 1 GB used of a 2 GB cap, snapshots only
         if section == "memory":
             return {"used_memory": 2**30, "maxmemory": 2**31}
         return {"aof_enabled": 0, "rdb_last_save_time": 0, "rdb_last_bgsave_status": "ok"}
@@ -85,8 +85,7 @@ def test_paths_resolve_from_repo_root():
     assert (get_settings().queries_dir / "00_schema.cypher").is_file()
 
 
-def test_unbuilt_commands_fail_loudly(capsys, monkeypatch):
-    # every planned command is built now (seed was last, 15.2); the guard still has to hold
-    monkeypatch.setitem(PENDING, "teleport", ("Phase 99", "not a real command"))
-    assert main(["teleport"]) == 2
-    assert "Phase 99" in capsys.readouterr().err
+def test_an_unknown_command_exits_with_status_2(capsys):
+    with pytest.raises(SystemExit) as stopped:
+        main(["teleport"])
+    assert stopped.value.code == 2 and "teleport" in capsys.readouterr().err

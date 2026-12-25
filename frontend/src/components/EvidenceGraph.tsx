@@ -10,7 +10,7 @@ type Props = {
   hint?: string; // the line under the graph when nothing is pointed at
   label?: string; // the graph's accessible name
   root?: string; // draw rings around this node (the Inbox's blast radius) instead of a force layout
-  onPick?: (id: string) => void; // a click on an issue or PR node (opens its Timeline, 12.4)
+  onPick?: (id: string) => void; // a click on an issue or PR node (opens its Timeline)
 };
 const PICKABLE = new Set(["issue", "pr"]);
 

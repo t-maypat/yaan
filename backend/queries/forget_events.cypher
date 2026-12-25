@@ -1,4 +1,4 @@
-// forget_events.cypher — close the events extracted from forgotten artifacts and blank their words: the log keeps that they were believed and when, never what they said (F2, D125)
+// forget_events.cypher — close the events extracted from forgotten artifacts and blank their words: the log keeps that they were believed and when, never what they said
 MATCH (e:Event)
 WHERE e.artifact_id IN $ids
 SET e.retracted_ms = coalesce(e.retracted_ms, $now_ms), e.forgotten_ms = $now_ms,

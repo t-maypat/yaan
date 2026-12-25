@@ -1,6 +1,7 @@
-"""The Google Drive connector (D090, experimental) against httpx's mock transport: no network, no
+"""The Google Drive connector (experimental) against httpx's mock transport: no network, no
 token. Field names follow Google's Discovery document for Drive v3 (File, Comment, FileList);
-the vendor reference pages give no full response example."""
+the vendor reference pages give no full response example.
+"""
 
 import json
 

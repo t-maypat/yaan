@@ -4,7 +4,18 @@ What changed between versions, newest first. Yaan is 0.x: settings and the graph
 
 ## Unreleased
 
-### What a full review found (December, Phase 25)
+### Easier to read (December)
+
+#### Changed
+- Comments, `.env.example` and the docs no longer point to the maintainer's private notes (`D101`, `Phase 9`). Each comment says what it means.
+- The README covers setup. Sign-in through a proxy, backups, memory, retention, the audit log and metrics moved to [docs/operations.md](docs/operations.md).
+- The site says what Yaan does more exactly: which tools are polled, what leaves your network, and that `yaan forget` deletes.
+- The test suite now fails if any Cypher query is never run by a test.
+
+#### Removed
+- 45 diagrams and 10 screenshots that nothing linked to.
+
+### Fixes from a full review (December)
 
 A review of the whole project in December listed 31 findings. These are the fixes.
 
@@ -48,7 +59,7 @@ A review of the whole project in December listed 31 findings. These are the fixe
 - The first fold after upgrading matches every issue again; with years of history it can take minutes.
 - Scrapers: `yaan_truth_compared` and `yaan_truth_mismatches` are new.
 
-### Operating Yaan (Phase 22)
+### Operating Yaan
 
 #### Added
 - `yaan backup` writes one file with the graph and every state file beside it (sign-in tokens, connector cursors, the people met in your tools, synced access lists, the spend ledger), plus the config files, with a `.sha256` beside it; `--keep N` deletes older ones. `yaan restore` brings it back, refusing a damaged file, another FalkorDB version, an existing graph or a running worker unless `--force`; `--as <graph>` is a trial restore of the graph alone.

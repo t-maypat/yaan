@@ -1,4 +1,4 @@
-// person_links.cypher — around one person, one row per item: areas they know (KNOWS, best first), closest collaborators (COLLAB weight), open issues assigned to them, and their latest artifacts in the product as evidence (tool 4 person_profile, R2)
+// person_links.cypher — around one person, one row per item: areas they know (KNOWS, best first), closest collaborators (COLLAB weight), open issues assigned to them, and their latest artifacts in the product as evidence (tool 4 person_profile)
 MATCH (p:Person {id: $id})-[k:KNOWS]->(ar:Area)
 RETURN 'knows' AS section, ar.id AS id, ar.name AS name, null AS role, ar.product_id AS product_id,
        k.author AS author, k.score AS score, k.deliveries AS n, null AS status, null AS ts_iso, null AS text

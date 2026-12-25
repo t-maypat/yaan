@@ -1,4 +1,4 @@
-// thread_context.cypher — a thread reply's conversation: the earlier replies of its thread, newest first; the root comes from message_context (F1, D126)
+// thread_context.cypher — a thread reply's conversation: the earlier replies of its thread, newest first; the root comes from message_context
 MATCH (c:Channel {id: $channel_id})<-[:IN_CHANNEL]-(m:Artifact)
 WHERE m.kind = 'message' AND m.thread_id = $thread_id AND m.ts_ms < $before_ms AND m.ts_ms >= $since_ms
 WITH m

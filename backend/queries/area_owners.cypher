@@ -1,4 +1,4 @@
-// area_owners.cypher — the listed owners of the given areas: who the area's issues are assigned to, with each issue's status and its report message (where the assignment is asked, to cite), to compare with who actually knows it (10.7)
+// area_owners.cypher — the listed owners of the given areas: who the area's issues are assigned to, with each issue's status and its report message (where the assignment is asked, to cite), to compare with who actually knows it
 UNWIND $ids AS id
 MATCH (a:Area {id: id})<-[:IN_AREA]-(i:Issue)-[:ASSIGNED_TO]->(p:Person)
 OPTIONAL MATCH (i)-[:REPORTED_IN]->(m:Artifact)

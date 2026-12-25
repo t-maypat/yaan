@@ -1,4 +1,4 @@
-"""`yaan export` and `yaan import` (H6, D120): a graph as plain JSONL, readable by anything.
+"""`yaan export` and `yaan import`: a graph as plain JSONL, readable by anything.
 
 A snapshot (snapshot.py) is FalkorDB's own DUMP payload: fast, but it restores only on the
 same FalkorDB version. An export is the graph itself, one JSON object per line:
@@ -30,7 +30,7 @@ from app import db
 
 FORMAT = 1
 PAGE = 5_000  # rows per read
-UMBRELLA = ("Entity", "Artifact")  # the labels that aren't a node's type (CONTEXT, Conventions)
+UMBRELLA = ("Entity", "Artifact")  # the labels that aren't a node's type (Conventions)
 NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")  # a label or type safe to write into Cypher
 READ_TIMEOUT_MS = 120_000
 
@@ -67,7 +67,7 @@ def nodes(graph: str, embeddings: bool = False) -> Iterator[dict[str, Any]]:
 
 
 def edges(graph: str) -> Iterator[dict[str, Any]]:
-    start = 0  # paged like nodes, though edges don't need it (A22)
+    start = 0  # edges page the same way as nodes (A22)
     while True:
         rows = db.run_text(
             "MATCH (a)-[e]->(b) WHERE id(e) >= $start "

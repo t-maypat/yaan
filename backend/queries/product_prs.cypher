@@ -1,4 +1,4 @@
-// product_prs.cypher — the product's own pull requests (external ones left out) with their record status chain, author, reviews, the PRs that revert them or that they revert, and what the team said to do with them in Slack (action claims with quotes); the first $limit by number, or the ones in $ids (a longer list's newest matches, D149)
+// product_prs.cypher — the product's own pull requests (external ones left out) with their record status chain, author, reviews, the PRs that revert them or that they revert, and what the team said to do with them in Slack (action claims with quotes); the first $limit by number, or the ones in $ids (a longer list's newest matches)
 MATCH (:Product {id: $product_id})<-[:IN_PRODUCT]-(pr:PR)
 WHERE coalesce(pr.external, false) = false AND ($status IS NULL OR pr.current_status = $status)
   AND ($action IS NULL OR pr.current_action = $action) AND ($ids IS NULL OR pr.id IN $ids)

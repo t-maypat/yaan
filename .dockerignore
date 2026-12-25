@@ -13,6 +13,6 @@ eval/runs/
 **/.ruff_cache
 frontend/dist
 docs/img
-# the host-side CLI wrappers (D143)
+# the host-side CLI wrappers
 yaan
 yaan.cmd

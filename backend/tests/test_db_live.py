@@ -1,7 +1,7 @@
 """Yaan's own database code (app/db.py, app/schema.py, list_indexes.cypher) on the real server.
 
-FalkorDB's own behavior (the A-table in decisions.md) is pinned separately by the contract
-tests; these check that our code uses it correctly.
+FalkorDB's own behavior is pinned separately by the contract tests (test_falkordb_contract.py);
+these check that our code uses it correctly.
 """
 
 import pytest
@@ -87,7 +87,7 @@ def test_the_reader_cannot_write_through_either_lock(graph):
 
 
 def test_a_complete_read_fails_at_its_cap_and_a_capped_read_says_it_was_cut(graph):
-    """D098: lookups the code relies on fail loudly past their cap; lists the model reads say
+    """Lookups the code relies on fail loudly past their cap; lists the model reads say
     they were cut. Neither hands back a silently shortened result."""
     db.run_text(
         "UNWIND range(1, 3) AS i CREATE (:Product:Entity {id: 'p' + toString(i), name: 'P'})",

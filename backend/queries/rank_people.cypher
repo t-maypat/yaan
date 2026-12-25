@@ -1,4 +1,4 @@
-// rank_people.cypher — engineers of a product ranked by one metric, counted in the graph: PRs authored / merged / reviewed / approved / sent back, bugs fixed (authored a PR that FIXES an issue), open bugs assigned; each row carries up to 5 counted items as evidence: the PR (or the issue's report message) with its title, to cite (tool 7 rank, R2); without the programs in $skip (D152)
+// rank_people.cypher — engineers of a product ranked by one metric, counted in the graph: PRs authored / merged / reviewed / approved / sent back, bugs fixed (authored a PR that FIXES an issue), open bugs assigned; each row carries up to 5 counted items as evidence: the PR (or the issue's report message) with its title, to cite (tool 7 rank); without the programs in $skip
 MATCH (:Product {id: $product_id})<-[:IN_PRODUCT]-(pr:PR)<-[:AUTHORED]-(p:Person)
 WHERE NOT p.id IN $skip AND $metric = 'prs_authored' AND coalesce(pr.external, false) = false
 WITH p, count(DISTINCT pr) AS n, collect(DISTINCT {artifact_id: pr.id, title: pr.title}) AS ids

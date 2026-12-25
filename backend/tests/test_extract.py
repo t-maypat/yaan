@@ -1,4 +1,4 @@
-"""Phase 7: extraction units (S5) and quote verification (S6). No LLM, no DB."""
+"""Extraction units (S5) and quote verification (S6). No LLM, no DB."""
 
 from app.ingest import extract, verify
 from app.ingest.normalize import Artifact

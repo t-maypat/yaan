@@ -1,4 +1,4 @@
-// upsert_alerts.cypher — Sentinel Alert nodes, one per alert-worthy decision change (11.1); a new alert starts open, and a re-run never resets its status or created time
+// upsert_alerts.cypher — Sentinel Alert nodes, one per alert-worthy decision change; a new alert starts open, and a re-run never resets its status or created time
 UNWIND $rows AS r
 MERGE (a:Alert {id: r.id})
 ON CREATE SET a.status = 'open', a.created_ms = r.observed_ms, a.created_iso = r.observed_iso

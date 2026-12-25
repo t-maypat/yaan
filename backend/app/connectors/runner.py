@@ -1,14 +1,14 @@
-"""One sync round for every connected tool (17.2, D074): new items in, approved actions out.
+"""One sync round for every connected tool: new items in, approved actions out.
 
 `sync` asks each connector for what changed since its cursor, feeds every new or newer item
 to the live path (S1-S8 + Sentinel on the demo graph), then hands the approved, unsent Actions
 to the connectors until one delivers each. The cursor and the version seen per item live in
 data/live/<graph>/connectors.json, next to the live artifacts, so `yaan demo reset` clears both.
 
-In org mode (D097) the round writes to the org graph, first creates the product, the declared
+In org mode the round writes to the org graph, first creates the product, the declared
 channels and the people.yaml roster there (org.prepare), and takes items without the demo label.
 
-A failed item is never dropped (H1, D107). What went wrong decides what happens:
+A failed item is never dropped. What went wrong decides what happens:
 - the item itself can't go in (`LiveError`, a model refusal): a `:DeadLetter` node keeps the
   item and the reason, listed by `yaan connectors dead` and Graph health, replayed by
   `yaan connectors retry`;
@@ -19,13 +19,13 @@ A failed item is never dropped (H1, D107). What went wrong decides what happens:
 A connector's cursor never passes an item that will be retried, and a round that fails as a
 whole is reported and retried after a growing pause: the loop doesn't die.
 
-What is in is the graph's to say (D150). Each item keeps the version it was taken in at, so one
+What is in is the graph's to say. Each item keeps the version it was taken in at, so one
 already in is never read again, whatever brings it back: a stopped backfill, a window that
 overlaps, an old ticket with a new comment. In org mode the graph also remembers how far each
 connector had come. FalkorDB can restart from a save older than connectors.json (a crash, a
 restored volume): the connector then goes back to where the graph is, and nothing is lost.
 
-Deletions and the sweep (D126): an item the source deleted is forgotten (app/forget.py) before
+Deletions and the sweep: an item the source deleted is forgotten (app/forget.py) before
 anything else in the round, and kept for the next round if that fails. A connector with a
 `sweep` (Slack) is reconciled with its source in org mode, at the first round of each process
 and then daily, and on demand with `yaan connectors reconcile`.
@@ -46,7 +46,7 @@ from app.ingest.normalize import Artifact
 from app.sentinel import live
 
 STATE = "connectors.json"
-# the sources whose items carry `:synthetic-<source>-` ids; the last eight came later (D090)
+# the sources whose items carry `:synthetic-<source>-` ids; the last eight came later
 SOURCES = (
     "slack",
     "github",
@@ -67,26 +67,25 @@ WAITING = (  # the system isn't ready: retry later, the item isn't at fault
     llm.MissingCredentials,
     llm.CacheOnly,
     db.LockBusy,
-    db.GraphFull,  # at the memory cap every write waits for an admin, not a dead letter (D136)
+    db.GraphFull,  # at the memory cap every write waits for an admin, not a dead letter
     RedisConnectionError,
     RedisTimeoutError,
 )
 POISON_AFTER = 5  # other failures of one item version before it becomes a dead letter
 BACKFILL_DAYS = 30  # a connector's first sync reaches back this far (`backfill_days` per source)
-MAX_BATCH = 200  # items per live batch; state is saved after each (D114)
+MAX_BATCH = 200  # items per live batch; state is saved after each
 EXTRACT_WORKERS = 4  # items extracted at once within a batch
 KEEP_SEEN_MS = 86_400_000  # versions remembered a day behind the cursor: more than any re-read
 CARD_MAX_AGE_MS = 3 * 86_400_000  # org mode: an older change is history, not news for Slack
 MAX_PAUSE_S = 900  # the longest wait between failing rounds
 BACKOFF_FIRST_S = 30  # a failing tool's first wait, doubling per failure up to MAX_PAUSE_S
-# The fold re-reads a product's whole history and matches events to issues pairwise (review
-# F3: 47 s at 2,000 chat-named issues). The incremental fold is the review's Phase 1; until
-# then a slow fold is said out loud, on the heartbeat and /health, before the lock starves.
+# A fold holds the graph's writer lock, and a full one grows with the product's history. One slower
+# than this is a warning on the heartbeat and /health, before other writers start timing out.
 FOLD_WARN_MS = 15_000
 SWEEP_EVERY_MS = 86_400_000  # a connector's reconciliation sweep, besides each process's first
 _swept: set[str] = set()  # the connectors this process has swept (its first round sweeps)
 # what this worker process has done since it started, written onto each heartbeat for the
-# API's /metrics (22.4): Prometheus counters, so a restart starting again at 0 is fine
+# API's /metrics: Prometheus counters, so a restart starting again at 0 is fine
 TOTALS: dict[str, Any] = {"rounds_total": 0, "items": {}}
 OUTCOMES = ("ingested", "refused", "dead", "waiting", "sent", "unsent")
 
@@ -131,16 +130,16 @@ def sync(
         "rewound": [],
     }
     for c in connectors:
-        # one cursor per repo, project or page when a tool reads several (D118)
+        # one cursor per repo, project or page when a tool reads several
         mine = state.setdefault(state_key(c), {"since_ms": 0, "seen": {}})
         failures = mine.setdefault("failures", {})  # "<id>@<version>" -> failures so far
-        if not mine["since_ms"]:  # the first sync: not the whole history at once (D114)
+        if not mine["since_ms"]:  # the first sync: not the whole history at once
             mine["since_ms"] = mine["reach_ms"] = first_cursor(c)
         elif org.active() and (back := rewind(c, mine, graph)):
             report["rewound"].append({"source": c.name, "why": back})
         obs.progress(f"{c.name}: looking for changes")
         now_ms = int(time.time() * 1000)
-        if mine.get("retry_ms", 0) > now_ms:  # backing off: not one call until then (D132)
+        if mine.get("retry_ms", 0) > now_ms:  # backing off: not one call until then
             report["waiting"].append(
                 {"id": None, "source": c.name, "why": mine["retry_why"],
                  "retry_at": iso_ms(mine["retry_ms"])}  # fmt: skip
@@ -151,7 +150,7 @@ def sync(
             for problem in getattr(c, "problems", []):  # one channel, not the whole tool
                 report["waiting"].append({"id": None, "source": c.name, "why": problem})
         except Exception as e:  # the tool is down or refused us: this one waits, the rest go on
-            # as long as it asked (Retry-After), else 30 s doubling per failure (D132)
+            # as long as it asked (Retry-After), else 30 s doubling per failure
             fails = mine["fails"] = mine.get("fails", 0) + 1
             wait_s = getattr(e, "retry_after_s", None) or min(
                 BACKOFF_FIRST_S * 2 ** (fails - 1), MAX_PAUSE_S
@@ -171,7 +170,7 @@ def sync(
                 _swept.add(state_key(c))
             except Exception as e:
                 report["waiting"].append({"id": None, "source": c.name, "why": f"sweep: {why(e)}"})
-        # what the source deleted goes first, so nothing in this round brings it back (D126)
+        # what the source deleted goes first, so nothing in this round brings it back
         gone = sorted({i.artifact.id for i in items if i.deleted} | set(mine.get("deletes", [])))
         items = [i for i in items if not i.deleted and i.artifact.id not in gone]
         if gone:
@@ -179,25 +178,25 @@ def sync(
                 forget.forget(gone, graph, reason=f"deleted in {c.name}")
                 report["forgotten"].append({"source": c.name, "items": len(gone)})
                 mine["deletes"] = []
-            except Exception as e:  # the lock was busy, FalkorDB left: next round, not lost
+            except Exception as e:  # the lock was busy or FalkorDB is down: tried again next round
                 mine["deletes"] = gone
                 report["waiting"].append(
                     {"id": None, "source": c.name, "why": f"forgetting {len(gone)}: {why(e)}"}
                 )
         items.sort(key=lambda i: (i.artifact.ts_ms or 0, i.artifact.id))
         returned = {i.artifact.id for i in items}
-        have = live.versions(graph, sorted(returned))  # what is in, and at which version
+        have = live.versions(graph, sorted(returned))  # the versions already in the graph
         if again:
             have, mine["seen"] = dict.fromkeys(have), {}
         # forgotten, or by an erased person: skipped before the live path, so no dead letter
-        # ever keeps their words (D125)
+        # ever keeps their words
         stop = forget.blocked([i.artifact for i in items], graph) if items else {}
-        # past the tool's retention (org mode, 22.5): never in, whatever brought it (an edit
-        # of an old message, a sweep, a backfill)
+        # org mode: items older than the tool's retention are refused, even when an edit, a sweep
+        # or a backfill brings them back
         expired = retention.cutoff_ms(c.name, maps=getattr(c, "maps", None))
         hold: int | None = None  # the cursor may not pass a version that will be retried
         reached = mine["since_ms"]  # saved as the cursor only once every item had its turn
-        latest: dict[str, Item] = {}  # the newest version of each item: one batch (D112)
+        latest: dict[str, Item] = {}  # the newest version of each item: one batch
         for item in items:
             a = item.artifact
             refused = None
@@ -207,7 +206,7 @@ def sync(
                 refused = stop[a.id]
             elif expired is not None and a.ts_ms is not None and a.ts_ms < expired:
                 refused = f"older than {c.name}'s retention"
-            elif base.is_demo() and not labeled(a.text):  # rule 5: labeled synthetic items only
+            elif base.is_demo() and not labeled(a.text):  
                 refused = "not labeled [synthetic demo]"
             else:
                 if a.id not in latest or item.updated_ms > latest[a.id].updated_ms:
@@ -226,7 +225,7 @@ def sync(
             ]
             try:
                 outcomes: list[Any] = live.ingest_batch(batch, graph, workers=EXTRACT_WORKERS)
-            except Exception as e:  # the batch as a whole: the lock stayed busy, FalkorDB left
+            except Exception as e:  # the whole batch: lock busy or FalkorDB down
                 outcomes = [e] * len(batch)
             done: dict[str, int] = {}
             for item, out in zip(chunk, outcomes, strict=True):
@@ -263,11 +262,11 @@ def sync(
                 mine["seen"][a.id] = item.updated_ms
                 reached = max(reached, item.updated_ms)
             live.mark_versions(done, graph)
-            save_state(graph, state)  # what is in; the cursor stays until the rest had its turn
+            save_state(graph, state)  # saves what went in; the cursor moves only after every batch
             obs.progress(f"{c.name}: {min(lo + MAX_BATCH, len(todo))} of {len(todo)} items")
         mine["since_ms"] = reached if hold is None else min(reached, hold)
         # a version is remembered while the source still returns it: an old ticket with a new
-        # comment brings back every old one, each round for an hour (D150)
+        # comment brings back every old one, each round for an hour
         keep = mine["since_ms"] - KEEP_SEEN_MS
         mine["seen"] = {i: v for i, v in mine["seen"].items() if v >= keep or i in returned}
         if org.active():
@@ -275,8 +274,8 @@ def sync(
         save_state(graph, state)
     report["sent"], report["unsent"] = deliver(connectors, graph)
     report["derived"] = live.derive_if_due(graph)  # the derived layer, if a write made it due
-    report["algorithms"] = live.algorithms_if_due(graph)  # org mode, hourly (D127)
-    report["retention"] = retention.run_if_due(graph)  # org mode, daily (22.5)
+    report["algorithms"] = live.algorithms_if_due(graph)  # org mode, hourly
+    report["retention"] = retention.run_if_due(graph)  # org mode, daily
     return report
 
 
@@ -291,7 +290,7 @@ def cursor_job(c: Connector) -> str:
 
 
 def remember_cursor(c: Connector, mine: dict[str, Any], graph: str) -> None:
-    """The graph keeps how far this connector came, beside what it brought (D150). Written only
+    """The graph keeps how far this connector came, beside what it brought. Written only
     when it moved, so an idle graph isn't saved again every minute."""
     if mine.get("marked_ms") != mine["since_ms"]:
         row = {"id": cursor_job(c), "dirty_ms": None, "done_ms": mine["since_ms"]}
@@ -350,7 +349,7 @@ def backfill(
     spend: bool = False,
     again: bool = False,
 ) -> dict[str, Any]:
-    """Reach `days` back (D114). Without `spend`, a dry run: what each tool holds in that
+    """Reach `days` back. Without `spend`, a dry run: what each tool holds in that
     window and what extracting it would cost. With it, each connector's cursor moves back
     to there and one sync round ingests it (in saved chunks; items already in are skipped,
     unless `again`, and the daily spend cap still stops the model: what waits goes in on later
@@ -359,8 +358,8 @@ def backfill(
     since = int(time.time() * 1000) - int(days * 86_400_000)
     report: dict[str, Any] = {"graph": graph, "since_ms": since, "sources": {}}
     products: set[str] = set()
-    reach: dict[str, int] = {}  # a tool's retention is as far back as its backfill goes (22.5)
-    for c in connectors:  # each repository, project or page has a cursor of its own (D118)
+    reach: dict[str, int] = {}  # a tool's retention is as far back as its backfill goes
+    for c in connectors:  # each repository, project or page has a cursor of its own
         key = state_key(c)
         cut = retention.cutoff_ms(c.name, maps=getattr(c, "maps", None))
         reach[key] = max(since, cut) if cut is not None else since
@@ -379,7 +378,7 @@ def backfill(
     totals = report["sources"].values()
     report["expected_usd"] = round(sum(s["expected_usd"] for s in totals), 4)
     report["worst_case_usd"] = round(sum(s["worst_case_usd"] for s in totals), 4)
-    report["fold_s"] = fold_times(products, graph)  # today's; a backfill only adds to it
+    report["fold_s"] = fold_times(products, graph)  # as of now, before the backfill
     if not spend:
         return report
     state = load_state(graph)
@@ -394,7 +393,7 @@ def backfill(
 
 
 def fold_times(products: set[str], graph: str) -> dict[str, float]:
-    """How long one fold of each product takes now, without writing (review F3): each round
+    """How long one fold of each product takes now, without writing: each round
     that touches a product pays it under the writer lock, and more history only adds to it."""
     from app.ingest import events as event_store
     from app.ingest import fold
@@ -414,7 +413,7 @@ def slow_fold(report: dict[str, Any]) -> str | None:
         return None
     return (
         f"the fold of {slow.get('product')} took {slow['fold_ms'] / 1000:.0f} s, over "
-        f"{FOLD_WARN_MS // 1000} s: a long history slows every round (review F3)"
+        f"{FOLD_WARN_MS // 1000} s: a long history slows every round"
     )
 
 
@@ -498,7 +497,7 @@ def deliver(connectors: list[Connector], graph: str) -> tuple[list[dict], list[d
     pending = db.run("actions_to_send", {"limit": 100}, graph=graph).rows
     resolve = render.resolver(connectors)  # each source cited as a link in its own tool
     for action in pending:
-        # what leaves Yaan quotes only what the whole company may read (D109)
+        # what leaves Yaan quotes only what the whole company may read
         action = {**action, "draft": base.public_quotes(action.get("draft"), graph)}
         errors, refs, via = [], [], []
         for c in connectors:
@@ -514,7 +513,7 @@ def deliver(connectors: list[Connector], graph: str) -> tuple[list[dict], list[d
                     break
         if refs and not (errors and action["kind"] in EVERYWHERE):
             # a ticket comment that reached Jira but not GitHub stays unsent: the next round
-            # sends it again, and Jira's copy is found by its marker, not posted twice (D110)
+            # sends it again, and Jira's copy is found by its marker, not posted twice
             row = {
                 "id": action["id"],
                 "ref": " ".join(refs),
@@ -548,7 +547,7 @@ def configured(graph: str) -> list[Connector]:
             retry_handlers=[RateLimitErrorRetryHandler(max_retry_count=3)],
         )
         out.append(SlackConnector(client, graph))
-    # several repos, projects or pages: connectors.yaml lists them (D118), one connector each
+    # several repos, projects or pages: connectors.yaml lists them, one connector each
     projects = maps.containers("jira", "projects", st.jira_project)
     if st.jira_base_url and st.jira_email and st.jira_api_token and projects:
         from app.connectors.jira import JiraConnector
@@ -579,7 +578,7 @@ def keyed(c: Connector, container: str, every: list[str]) -> Connector:
 
 
 def experimental(graph: str, st: Any) -> list[Connector]:
-    """The eight later connectors (D090): each only when ALL its
+    """The eight later connectors: each only when ALL its
     required settings are set, so an unchanged .env adds nothing."""
     out: list[Connector] = []
     if st.linear_api_key and st.linear_team:
@@ -649,7 +648,7 @@ POKE = "poke.json"
 
 
 def poke(graph: str, source: str) -> None:
-    """A webhook says `source` changed (main.py, D132): the worker's next round starts now."""
+    """A webhook says `source` changed (main.py): the worker's next round starts now."""
     said = {"source": source, "at_ms": int(time.time() * 1000)}
     filestate.write(live.live_dir(graph) / POKE, said)
 
@@ -673,7 +672,7 @@ def wait(wake: Any, pause_s: float, graph: str, since_ms: int) -> None:
 def run_forever(graph: str | None = None, every_s: float = 30, say=None) -> None:
     """`yaan connectors run`: sync every `every_s` seconds, or at once when Slack reports a
     message; post each new alert a connector caused as a Slack card. Every line it says is a
-    log record (22.4), and each round ends with one carrying its numbers."""
+    log record, and each round ends with one carrying its numbers."""
     import threading
 
     from app.config import get_settings
@@ -703,11 +702,11 @@ def run_forever(graph: str | None = None, every_s: float = 30, say=None) -> None
         started_ms = int(time.time() * 1000)
         try:
             waiting, slow, stalled = one_round(connectors, graph, bot, say)
-        except Exception as e:  # anything at all: reported and retried, never the end of the loop
+        except Exception as e:  # report any failure and retry: the loop must not stop
             say(f"round failed: {why(e)}")
             waiting, slow, stalled = [f"round failed: {why(e)}"], None, True
         healthy = not waiting
-        # a tool that fails backs off on its own (D132); the loop slows only when items wait
+        # a tool that fails backs off on its own; the loop slows only when items wait
         # (the lock, the spend cap) or every tool is down
         pause = min(pause * 2, MAX_PAUSE_S) if stalled else every_s
         TOTALS["round_seconds"] = round(time.time() - started_ms / 1000, 3)
@@ -728,10 +727,10 @@ def one_round(
     pausing extraction), a warning (a slow fold, graph memory near its cap), and whether the
     round stalled: items
     waited, or every tool did (the pause between rounds then grows; a single failing tool
-    backs off on its own, D132)."""
+    backs off on its own)."""
     from app.sentinel import approve, engine
 
-    for alert_id in approve.complete_stuck(graph):  # responses a stopped process left (D110)
+    for alert_id in approve.complete_stuck(graph):  # responses a stopped process left
         say(f"finished the response to {alert_id}")
     report = sync(connectors, graph)
     count_round(report)
@@ -754,15 +753,15 @@ def one_round(
     unposted = post_cards(engine.list_alerts("open", graph=graph), bot, graph, say) if bot else None
     from app.connectors import truth
 
-    try:  # daily: does the graph say what the tools say (D154)?
+    try:  # daily: compare the graph with the tools
         if (compared := truth.run_if_due(connectors, graph)) is not None:
             say(f"compared with the tools: {json.dumps(compared['sources'])}")
-    except Exception as e:  # its own trouble, never the round's
+    except Exception as e:  # a failed check must not fail the round
         say(f"the comparison with the tools failed: {why(e)}")
     slow = slow_fold(report) or truth.warning(truth.last(graph))
-    try:  # a graph nearing its memory cap, before writes stop (22.3)
+    try:  # a graph nearing its memory cap, before writes stop
         slow = slow or db.memory_warning()
-    except Exception as e:  # INFO failed: the round's own errors already say why
+    except Exception as e:  # INFO failed: the round's own errors already report it
         say(f"memory check failed: {why(e)}")
     if slow:
         say(f"warning: {slow}")
@@ -776,7 +775,7 @@ def one_round(
 
 def post_cards(alerts: list[dict[str, Any]], bot: Any, graph: str, say=print) -> str | None:
     """One Slack card per new alert a connector's item caused. Each is remembered as soon as it
-    is posted, and a refusal stops the rest until the next round (D150): saved only after the
+    is posted, and a refusal stops the rest until the next round: saved only after the
     last one, a card Slack refused made the round post all the others again, every time. In org
     mode a change that is already old when Yaan learns of it (a first read of a tool's history)
     goes to the Inbox only. Returns why cards are waiting, if any are."""
@@ -793,7 +792,7 @@ def post_cards(alerts: list[dict[str, Any]], bot: Any, graph: str, say=print) ->
             continue
         try:
             carded[alert["id"]] = bot.post_card(base.public_alert(alert, graph))
-        except Exception as e:  # Slack said no, or not now
+        except Exception as e:  # Slack refused the message or is rate limiting
             save_state(graph, state)
             return f"slack: the card for {alert['id']} wasn't posted: {why(e)}"
         save_state(graph, state)
@@ -827,7 +826,7 @@ WORKING_FOR_S = 600  # and the next piece of its work is due within this
 
 def working(graph: str) -> Callable[[str], None]:
     """What a round reports its progress to (obs.progress): a heartbeat that says the worker is
-    alive and on what, so a first read of an hour isn't taken for a worker that died (D150)."""
+    alive and on what, so a first read of an hour isn't taken for a worker that died."""
     last = [0.0]
 
     def tell(what: str) -> None:
@@ -836,7 +835,7 @@ def working(graph: str) -> Callable[[str], None]:
         last[0] = time.monotonic()
         try:
             beat(graph, True, WORKING_FOR_S, metrics=TOTALS, working=what)
-        except OSError:  # a sign of life, never a reason to fail the work
+        except OSError:  # a missed heartbeat must not fail the work
             pass
 
     return tell
@@ -853,7 +852,7 @@ def beat(
 ) -> None:
     """After every round: when it ended, whether it was clean (else why something waited),
     and when the next one is due. `yaan connectors health` (the worker's healthcheck) and the
-    API's /health read it; /metrics reads the worker's counters from it (22.4)."""
+    API's /health read it; /metrics reads the worker's counters from it."""
     now = int(time.time() * 1000)
     next_ms = now + int(pause_s * 1000)
     body: dict[str, Any] = {"at_ms": now, "healthy": healthy, "next_by_ms": next_ms}

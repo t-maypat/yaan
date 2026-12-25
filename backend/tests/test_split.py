@@ -1,4 +1,4 @@
-"""Dev/test split (2.3) and the held-out guard (2.4).
+"""Dev/test split and the held-out guard.
 
 Fixtures are invented here, in HERB's verified shape; no HERB content is copied.
 """
@@ -98,7 +98,7 @@ def test_heldout_run_logs_first_then_opens_only_while_active(world):
 
 
 def test_committed_split_matches_the_rule():
-    """eval/split.json is fixed: dev from the D017 ranking, 7 test products, the revision seed."""
+    """eval/split.json is fixed: dev by change signals, 7 test products, the revision seed."""
     evals = get_settings().eval_dir
     record = json.loads((evals / "split.json").read_text("utf-8"))
     ranking = json.loads((evals / "dev_ranking.json").read_text("utf-8"))

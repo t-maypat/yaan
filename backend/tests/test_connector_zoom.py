@@ -1,7 +1,8 @@
-"""The Zoom connector (D090, experimental) against httpx's mock transport: no network, no token.
+"""The Zoom connector (experimental) against httpx's mock transport: no network, no token.
 Field names follow Zoom's published OpenAPI file (recordingsList: meetings[] with uuid, id, topic,
 start_time, recording_files[] with file_type TRANSCRIPT, status, download_url, recording_end;
-the transcript is WebVTT)."""
+the transcript is WebVTT).
+"""
 
 import time
 
@@ -94,7 +95,7 @@ def test_the_window_never_exceeds_a_month(conn):
 
 
 def test_a_late_transcript_is_still_read_and_each_is_downloaded_once(conn):
-    """D152: a transcript finished after a later meeting's was skipped for good: its recording
+    """A transcript finished after a later meeting's was skipped for good: its recording
     had ended before the cursor. The runner skips what is already in, by its version."""
     after = to_ms("2027-03-15T00:00:00Z")
     (late,) = conn.fetch(after)

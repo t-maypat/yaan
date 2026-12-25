@@ -1,4 +1,4 @@
-// alert_precedents.cypher — earlier responses (approved or dismissed) to alerts of the same kind in the same product, newest first: the PRECEDENT_FOR sources of a new response (11.4, §9.5)
+// alert_precedents.cypher — earlier responses (approved or dismissed) to alerts of the same kind in the same product, newest first: the PRECEDENT_FOR sources of a new response
 MATCH (a:Alert)
 WHERE a.kind = $kind AND a.product_id = $product_id AND a.response_id IS NOT NULL AND a.id <> $alert_id
 WITH a

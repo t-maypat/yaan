@@ -1,5 +1,6 @@
-"""The GitHub connector (17.4) against httpx's mock transport: no network, no token. Payload
-shapes follow GitHub's REST API (pulls, pull reviews, issue comments)."""
+"""The GitHub connector against httpx's mock transport: no network, no token. Payload
+shapes follow GitHub's REST API (pulls, pull reviews, issue comments).
+"""
 
 import json
 from pathlib import Path
@@ -110,7 +111,7 @@ def test_prs_come_in_with_herbs_shape_and_reviews(conn):
 
 
 def test_a_prs_history_is_githubs_own_events_and_a_read_goes_on_after_a_rate_limit():
-    """D148: who merged, closed or reopened it, and when. A read stopped by a rate limit keeps
+    """Who merged, closed or reopened it, and when. A read stopped by a rate limit keeps
     what it has: starting over, a big first read would meet the same limit for ever."""
     event = lambda kind, at, login: {  # noqa: E731
         "event": kind,
@@ -155,11 +156,11 @@ def test_a_prs_history_is_githubs_own_events_and_a_read_goes_on_after_a_rate_lim
         ("merged", github.ms("2027-03-13T02:00:00Z"), "eid_bd791efc"),
     ]
     assert pr[2].meta["history"] == []  # open, and no events to read: nothing happened to it
-    assert pr[1].meta["paths"] == ["src/billing/api"]  # the part of the code it changed (D152)
+    assert pr[1].meta["paths"] == ["src/billing/api"]  # the part of the code it changed
 
 
 def test_the_daily_check_reads_the_list_only(conn):
-    """D154: how every changed pull request stands, in one call."""
+    """How every changed pull request stands, in one call."""
     states = {s.ref: s.state for s in conn.states(0)}
     assert states == {conn.pr_id(1): "merged", conn.pr_id(2): "open"}
     assert [s.ref for s in conn.states(github.ms("2027-03-14T00:00:00Z"))] == [conn.pr_id(2)]
@@ -247,7 +248,7 @@ def test_issue_report_ids_lists_the_reporting_messages(empty_graph):
 
 
 def test_an_unchanged_list_costs_a_304_and_reviews_are_all_read():
-    """D132: conditional requests (a 304 doesn't count against GitHub's rate limit), and
+    """Conditional requests (a 304 doesn't count against GitHub's rate limit), and
     reviews past the first 100 (they were cut there)."""
     calls = []
     many = [{"id": n, "user": {"login": "hannah-gh"}, "state": "COMMENTED", "body": "ok",

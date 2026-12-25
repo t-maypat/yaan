@@ -1,11 +1,10 @@
-"""S6 quote verification (Phase 7).
+"""S6 quote verification.
 
 An event is kept only if its quote is a verbatim substring, ignoring case and runs of
 whitespace (llm.normalize), of the message it is pinned to. A quote found in another message
 of the same unit is re-pinned there (logged as `moved`). Everything else is dropped with a
 reason, and the pass rate is reported (target >= 95%, rethink below 90%).
 Char offsets are stored against the original message text.
-Spec: docs/CONTEXT.md §9.3 (S6).
 """
 
 import re

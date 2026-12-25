@@ -1,4 +1,4 @@
-"""The agent's slice-A tools (9.0) on an invented graph (fixtures/agent_company.cypher).
+"""The agent's slice-A tools on an invented graph (fixtures/agent_company.cypher).
 
 One test per tool, plus index use for every query the tools run. The fixture includes the
 shapes that broke FalkorDB 6.0.1 (A18, A19), so a regression shows up here first.
@@ -54,7 +54,7 @@ def test_doc_discussion_is_the_share_window_plus_meetings(company):
     assert doc["base_id"] == "doc:wdai_vision" and doc["authors"] == ["eid_a1"]
     assert [v["version"] for v in doc["versions"]] == ["base", "final"]
     # From the first share to the share of the newer version; the later chat is out. The
-    # author's own messages are kept apart: their to-do list is not their suggestion (D047).
+    # author's own messages are kept apart: their to-do list is not their suggestion.
     assert [m["id"] for m in doc["feedback"]] == ["msg:m2", "msg:m3"]
     assert [m["id"] for m in doc["author_messages"]] == ["msg:m1", "msg:m4"]
     assert doc["feedback"][0]["role"] == "Engineering Lead"
@@ -78,9 +78,9 @@ def test_list_prs_leaves_out_external_prs_and_shows_the_chain(company):
     pr = prs["pr:w1"]
     assert pr["chain"] == ["open", "approved"] and pr["authors"] == ["eid_b2"]
     assert pr["reviews"] == [{"id": "eid_c3", "state": "APPROVED"}]
-    [undo] = pr["reverted_by"]  # "Revert PR# 1" names the original (D047)
+    [undo] = pr["reverted_by"]  # "Revert PR# 1" names the original
     assert undo["number"] == 3 and "product direction" in undo["reason"]
-    assert undo["id"] == "pr:w3"  # citable on its own, and related to pr:w1 (D070)
+    assert undo["id"] == "pr:w3"  # citable on its own, and related to pr:w1
     assert prs["pr:w3"]["reverts"] == [1] and prs["pr:w3"]["reverted_by"] == []
     merged = tools.list_prs("Widget", status="merged", graph=company)["prs"]
     assert [p["id"] for p in merged] == ["pr:w3"]
@@ -202,7 +202,7 @@ def test_a_cut_list_says_so_and_a_complete_one_adds_nothing():
 
 
 def test_the_herb_prompt_is_the_evaluated_one_and_org_drops_herbs_conventions():
-    """D118: the demo and the eval run the herb profile byte for byte as before (cached answers
+    """The demo and the eval run the herb profile byte for byte as before (cached answers
     and the published scores depend on it); org mode leaves out what HERB taught."""
     import hashlib
 

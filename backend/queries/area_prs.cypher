@@ -1,4 +1,4 @@
-// area_prs.cypher — the internal pull requests with author, time, the PR each one reverts and the issue it fixes: the input for work-item areas (10.0, D059), and, for a team's own repositories, the directories it changed and its status, for code areas (D152)
+// area_prs.cypher — the internal pull requests with author, time, the PR each one reverts and the issue it fixes: the input for work-item areas, and, for a team's own repositories, the directories it changed and its status, for code areas
 MATCH (pr:PR)
 WHERE coalesce(pr.external, false) = false
 OPTIONAL MATCH (au:Person)-[:AUTHORED]->(pr)

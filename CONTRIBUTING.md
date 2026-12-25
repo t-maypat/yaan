@@ -54,7 +54,7 @@ FalkorDB 6 is not Neo4j. The rules that matter most:
 
 ## Reading the code
 
-Comments and docstrings give the reason for a choice, often with a number such as `D101` or `F9`. Those are entries in the maintainer's own decision log and reviews, which aren't published; the comment itself says what you need. In a pull request, write the reason and leave the numbers out.
+Comments and docstrings give the reason for a choice. Two kinds of label appear in them: `S1` to `S10` are the ingestion stages, in order ([`backend/app/ingest/`](backend/app/ingest/)), and `A1` to `A23` are FalkorDB behaviours, each pinned by the test with that number in [`test_falkordb_contract.py`](backend/tests/test_falkordb_contract.py).
 
 ## Code conventions
 

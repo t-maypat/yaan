@@ -1,12 +1,12 @@
-"""GitHub connector (17.4, D073-D074): pull requests in, comments out. Polling the REST API,
+"""GitHub connector: pull requests in, comments out. Polling the REST API,
 so nothing needs a webhook URL.
 
 In: the sandbox repo's pull requests changed since the cursor, each with its reviews, become
 live PR artifacts of the mapped product, in the same shape HERB's PRs have (state, merged,
 reviews with reviewer ids), so the structural layer builds the PR's status chain and REVIEWED
 edges, and the fold links FIXES when a ticket names the PR. When it was merged, closed or
-reopened, and by whom, comes from GitHub's own events (`history`, D148), never from a guess.
-The files it changed say which part of the code its author and reviewers know (`paths`, D152).
+reopened, and by whom, comes from GitHub's own events (`history`), never from a guess.
+The files it changed say which part of the code its author and reviewers know (`paths`).
 Out: a ticket comment on an issue a sandbox PR fixes, or any draft aimed at a sandbox PR,
 becomes a comment on that PR.
 """
@@ -36,7 +36,7 @@ def ms(iso: str | None) -> int | None:
 
 class GitHubConnector:
     name = "github"
-    reads = ("pull requests", "reviews")  # not issues, comments or commits (README, D128)
+    reads = ("pull requests", "reviews")  # not issues, comments or commits (README)
     writes = ("comments on the PR",)
 
     def __init__(
@@ -49,7 +49,7 @@ class GitHubConnector:
     ):
         self.repo, self.graph = repo, graph
         self._own: str | None = None
-        # conditional requests (D132): GitHub answers 304 for an unchanged list, and a 304
+        # conditional requests: GitHub answers 304 for an unchanged list, and a 304
         # doesn't count against the rate limit. url -> (ETag, the body it stood for)
         self._etags: dict[str, tuple[str, Any]] = {}
         self.kept = base.Kept()  # each PR with its reviews and history, by its last update
@@ -71,7 +71,7 @@ class GitHubConnector:
         r = self.http.get(path, params=params, headers=headers)
         if r.status_code == 304 and known:
             return known[1]
-        if r.status_code >= 400:  # loud, with GitHub's message; rate limits wait (D132)
+        if r.status_code >= 400:  # raise with GitHub's message; a rate limit waits
             try:
                 message = r.json().get("message", "")
             except ValueError:
@@ -127,7 +127,7 @@ class GitHubConnector:
             page += 1
 
     def states(self, since_ms: int) -> list[truth.State]:
-        """Every pull request changed since then and how it stands, from the list alone (D154)."""
+        """Every pull request changed since then and how it stands, from the list alone."""
         out: list[truth.State] = []
         page = 1
         while True:
@@ -154,7 +154,7 @@ class GitHubConnector:
             page += 1
 
     def reviews(self, number: int) -> list[dict[str, Any]]:
-        """Every review of a PR (the first 100 only, before D132)."""
+        """Every review of a PR, over as many pages as it takes."""
         return self.pages(f"/repos/{self.repo}/pulls/{number}/reviews")
 
     def files(self, pr: dict[str, Any]) -> list[str]:
@@ -201,7 +201,7 @@ class GitHubConnector:
         return org.active() and self.maps.source("github").get("visibility") == "synced"
 
     def sync_access(self) -> None:
-        """`visibility: synced` (D131): who may read this repository's pull requests in Yaan.
+        """`visibility: synced`: who may read this repository's pull requests in Yaan.
         A public or internal repository: everyone signed in. A private one: its collaborators
         (the token needs write access, and `repo` and `read:org` scopes on a classic token);
         a login is its person through people.yaml's accounts, as for authors."""
@@ -297,7 +297,7 @@ class GitHubConnector:
         body = render.markdown(action, resolve or self.link)
         mark = render.marker(action)
         for n in numbers:
-            if done := self.marked(n, mark, action.get("decided_ms")):  # sent before (D110)
+            if done := self.marked(n, mark, action.get("decided_ms")):  # sent before
                 refs.append(done)
                 continue
             r = self.http.post(f"/repos/{self.repo}/issues/{n}/comments", json={"body": body})

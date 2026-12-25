@@ -1,4 +1,4 @@
-"""Verified events in the graph: the derived layer's system of record (D101).
+"""Verified events in the graph: the derived layer's system of record.
 
 Every event that passed S6 (a verbatim quote in its message) becomes an `:Event` node, from the
 batch extraction (`yaan ingest --stages fold` loads data/extract) or the live path. Events are
@@ -7,9 +7,8 @@ never deleted: a newer version of an artifact that no longer states one closes i
 events (fold.py), so they can be rebuilt from the graph alone, and the belief at any earlier
 moment replayed by folding the events Yaan knew then (`read(..., known_at_ms=T)`).
 
-`observed_ms` is when Yaan first learned an event (set once). Before D101 the fold stamped
-every claim and decision with the time of the last rebuild, so the transaction-time axis said
-nothing.
+`observed_ms` is when Yaan first learned an event. It is set once and survives every rebuild:
+`belief` depends on it.
 """
 
 import hashlib
@@ -41,10 +40,10 @@ FIELDS = (
     "speaker",
     "start",
     "end",
-    "ticket",  # a tracker's own event: the ticket it is about, "jira:OPS-101" (D148)
+    "ticket",  # a tracker's own event: the ticket it is about, "jira:OPS-101"
 )
 READ_CAP = 200_000  # events in one product
-RESOLVED = ("res_issue", "res_how", "res_v")  # the last pass's resolution, stored on it (D129)
+RESOLVED = ("res_issue", "res_how", "res_v")  # the last pass's resolution, stored on it
 
 
 def event_id(e: dict[str, Any]) -> str:
@@ -89,7 +88,7 @@ def read(product: str, graph: str | None, known_at_ms: int | None = None) -> lis
 
 
 def retracted_resolved(product: str, graph: str | None) -> list[dict[str, Any]]:
-    """The product's retracted events that still carry the last pass's resolution (D129)."""
+    """The product's retracted events that still carry the last pass's resolution."""
     rows = db.run_all(
         "retracted_resolved", {"product_id": product}, cap=READ_CAP, graph=graph, timeout_ms=30_000
     )

@@ -1,6 +1,7 @@
-"""D101: events in the graph are the derived layer's system of record; the fold reads them per
+"""Events in the graph are the derived layer's system of record; the fold reads them per
 product and writes only what changed. The key property: folding events one at a time, in any
-order, ends in exactly the layer one full fold gives, and a second fold changes nothing."""
+order, ends in exactly the layer one full fold gives, and a second fold changes nothing.
+"""
 
 import random
 import time
@@ -185,7 +186,7 @@ def test_one_writer_at_a_time_and_a_dead_holder_stops_counting(base):
 
 
 def test_a_long_write_keeps_its_lease_and_a_lost_one_stops_writing(base):
-    """D110: the lease is renewed while the holder works; if it is lost anyway (taken by
+    """The lease is renewed while the holder works; if it is lost anyway (taken by
     another writer after a renewal failed), the holder's next write raises LockLost."""
     with db.writer_lock(base, ttl_ms=600):
         time.sleep(1.5)  # more than twice the lease: renewed meanwhile
@@ -242,7 +243,7 @@ def test_a_retraction_ends_where_never_having_the_event_does(base, second):
 
 
 def test_a_fold_reuses_the_last_passs_matches_and_ends_where_a_full_fold_does(base, second):
-    """D129: each issue event's match is stored on it; the next fold matches only what is new
+    """Each issue event's match is stored on it; the next fold matches only what is new
     or could have changed, and a retraction still ends where a full fold does."""
     event_store.load(EVENTS[:3], base, observed_ms=1)
     assert fold.fold_product("W", base)["matched"] == 1  # the fix (reports make their issue)
@@ -342,7 +343,7 @@ def test_the_api_serves_the_belief_at_a_moment(base, monkeypatch):
 
 def test_an_explicit_authority_lets_a_team_lead_by_another_title_decide(base):
     # Cy is a "Software Engineer": his dismissal is refused. Given `authority: lead`
-    # (people.yaml, D102), the same claim applies.
+    # (people.yaml), the same claim applies.
     event_store.load(EVENTS, base, observed_ms=1)
     fold.fold_product("W", base)
     issue = "iss:W:" + fold_issue_hash()
@@ -357,7 +358,7 @@ def test_an_explicit_authority_lets_a_team_lead_by_another_title_decide(base):
     assert fold.belief(issue, "W", base, None)["chains"]["status"][-1]["value"] == "dismissed"
 
 
-# --- live-vs-batch parity (D102) -------------------------------------------------------------
+# --- live-vs-batch parity -------------------------------------------------------------
 def test_parity_reads_each_message_in_the_window_the_live_path_would(monkeypatch):
     from app.eval import parity
     from app.ingest.normalize import Artifact
@@ -430,7 +431,7 @@ def history(seed: int) -> list[dict]:
 
 @pytest.mark.parametrize("seed", [1, 2, 3])
 def test_writing_only_the_changed_topics_ends_where_a_full_write_does(base, second, seed):
-    """22.7 (D142): a fold that remembers its last write compares and writes only the topics
+    """A fold that remembers its last write compares and writes only the topics
     whose inputs moved. Over random arrivals, late events and retractions, its layer equals
     a full write's after every step, and most steps compare far fewer nodes."""
     for g in (base, second):

@@ -1,4 +1,4 @@
-"""Small JSON state files that threads and processes share (D123): tokens, the people met in
+"""Small JSON state files that threads and processes share: tokens, the people met in
 the tools, connector cursors.
 
 A write goes to a temp file named for its process and its thread, then replaces the file in

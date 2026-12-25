@@ -1,4 +1,4 @@
-"""Search quality and latency on the dev questions, without any LLM. Built in Phase 4.
+"""Search quality and latency on the dev questions, without any LLM.
 
 For each answerable dev question, run search_artifacts (full-text only, vector only, and
 hybrid) scoped to the question's product, and compare the returned artifacts with HERB's
@@ -6,7 +6,7 @@ hybrid) scoped to the question's product, and compare the returned artifacts wit
 rather than a single answer):
 - hit@k: at least one of the top k artifacts is cited;
 - precision@k: the share of the top k artifacts that are cited.
-Latency comes from db.LATENCY (4.7). Dev products only: questions load through the
+Latency comes from db.LATENCY. Dev products only: questions load through the
 held-out guard (app.eval.split).
 """
 

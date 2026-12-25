@@ -1,4 +1,4 @@
-"""Authority policy, Yaan's "Bailiff" (Phase 8.3, R1-3 / D039).
+"""Authority policy, Yaan's "Bailiff".
 
 A pure function: given a claim's kind, its speaker and the facts about the thing it changes,
 decide whether the claim may change the decision chain. The LLM never decides authority.
@@ -9,8 +9,6 @@ Three outcomes:
   person). The claim still applies, at lower confidence, with the reason stored.
 - `unauthorized`: the speaker is known and the table says no. The claim does not change
   state; the fold records CONFLICTS_WITH and raises a conflict Alert.
-
-Spec: docs/CONTEXT.md §9.4 (table), PLAN.md R1-3.
 """
 
 from dataclasses import dataclass, field
@@ -21,7 +19,7 @@ Outcome = Literal["authorized", "unverified", "unauthorized"]
 LEADS = {"Engineering Lead", "VP of Engineering", "Product Manager", "Chief Product Officer"}
 ISSUE_ROLES = LEADS | {"QA Specialist"}
 UNVERIFIED_CONFIDENCE = 0.6
-# What the table reads (D102): a person's authority, not their job title. people.yaml may set
+# What the table reads: a person's authority, not their job title. people.yaml may set
 # it (`authority: lead | qa | member`), since a team's titles ("Tech Lead", "Staff Engineer")
 # aren't HERB's; without it, HERB's titles map: the LEADS are leads, a QA Specialist is qa,
 # any other title is a member, and no title is unknown (unverified).
@@ -61,14 +59,14 @@ class Verdict:
 
 
 def is_lead(role: str | None, authority: str | None = None) -> bool:
-    """May act for the team beyond their own work (respond to any alert, D100)."""
+    """May act for the team beyond their own work (respond to any alert)."""
     return authority_of(role, authority) == "lead"
 
 
 def decide(
     kind: Literal["issue_status", "pr_action"], facts: Facts, unknown: str = "unverified"
 ) -> Verdict:
-    """The §9.4 authority table as code. `unknown` (people.yaml's `unknown_speakers`, D117):
+    """The authority table as code. `unknown` (people.yaml's `unknown_speakers`):
     how a speaker with no role or authority counts: `unverified` applies the claim marked so;
     `conflict` lets it change only their own work."""
     if not facts.speaker:

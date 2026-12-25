@@ -1,4 +1,4 @@
-// erase_mentions.cypher — replace an erased person's @-mention in what others wrote (artifact, chunks, events) with a placeholder of the same length, so quote offsets still hold (F2, D125)
+// erase_mentions.cypher — replace an erased person's @-mention in what others wrote (artifact, chunks, events) with a placeholder of the same length, so quote offsets still hold
 MATCH (a:Artifact)
 WHERE a.id IN $ids
 OPTIONAL MATCH (a)-[:HAS_CHUNK]->(c:Chunk)

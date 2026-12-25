@@ -1,4 +1,4 @@
-// issue_index.cypher — every issue of a product with only what a list filters on (its status, who reported it), newest first: a list too long to show in full is picked and counted from it (D149)
+// issue_index.cypher — every issue of a product with only what a list filters on (its status, who reported it), newest first: a list too long to show in full is picked and counted from it
 MATCH (:Product {id: $product_id})<-[:IN_PRODUCT]-(i:Issue)
 OPTIONAL MATCH (i)-[:REPORTED_BY]->(c:Customer)
 OPTIONAL MATCH (c)-[:WORKS_AT]->(co:Company)

@@ -1,5 +1,6 @@
-"""The experimental connectors (D090) are OFF by default: `runner.experimental` returns a
-connector only when ALL its settings are set, so an unchanged .env adds nothing. No network."""
+"""The experimental connectors are OFF by default: `runner.experimental` returns a
+connector only when ALL its settings are set, so an unchanged .env adds nothing. No network.
+"""
 
 import importlib
 

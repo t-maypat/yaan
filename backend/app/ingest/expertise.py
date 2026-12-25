@@ -1,6 +1,6 @@
-"""S9 expertise (Phase 10.0, 10.2, 10.3): areas, degree-of-authorship, truck factor. D059.
+"""S9 expertise: areas, degree-of-authorship, truck factor.
 
-There are no Feature nodes (R1-6), so expertise is measured over **areas** of a product:
+There are no Feature nodes, so expertise is measured over **areas** of a product:
 - `component` areas: the components bug reports name (`Issue.component`, case-folded). A
   compound like "Backend Server & Visualization Module" counts for both parts only when both
   are components of the product on their own; "Database & User Interface" stays one area.
@@ -8,19 +8,19 @@ There are no Feature nodes (R1-6), so expertise is measured over **areas** of a 
   title, since HERB re-attempts the same titled work; a revert joins the work item of the PR
   it reverts (REVERTS). A bug-fix PR belongs to its issue's component instead.
 
-A team's own repositories don't re-attempt titled work: every pull request has its own title, and
-one area per title made everyone the only expert on everything they ever merged. In org mode
-(D152) a pull request belongs to the `code` areas it changed, the directories of its files
+A team's own repositories don't re-attempt titled work: every pull request has its own title, so
+one area per title would make everyone the only expert on whatever they merged. In org mode a pull
+request belongs to the `code` areas it changed, the directories of its files
 (`code_areas`), delivered when it is merged.
 
 A **delivery** is one unit of work in an area: an issue fixed there (authored the FIXES PR, or
 stated the resolution), or a PR authored in a work item. Degree-of-authorship (Fritz et al.,
-adapted from files to areas, CONTEXT §3.2 / §9.7), per person p and area a:
+adapted from files to areas), per person p and area a:
     DOA_abs = 3.293 + 1.098·FA + 0.164·DL − 0.321·ln(1 + AC)
 FA = p made the area's first delivery, DL = p's deliveries, AC = everyone else's. p is an
 **author** of a when DOA_abs / max_a(DOA_abs) > 0.75 and DOA_abs ≥ 3.293. People who only
 reviewed or discussed get no DOA (the formula is for people who changed the thing), just
-the discussion signal. The ranking score adds recency on HERB's clock (D057):
+the discussion signal. The ranking score adds recency on HERB's clock:
     score = DOA_norm · exp(−days since p's last delivery / 90) + 0.2 · discussion_norm
 
 **Truck factor** (Avelino et al.): remove the person who authors the most areas, repeat until
@@ -140,7 +140,7 @@ def build_areas(
     code: bool = False,
 ) -> dict[str, Area]:
     """Areas with their deliveries and discussion, from the area_* query rows. `code`: a team's
-    own pull requests, by the directories they changed (D152)."""
+    own pull requests, by the directories they changed."""
     areas: dict[str, Area] = {}
     names: dict[str, dict[str, str]] = defaultdict(dict)  # product -> component key -> name
     for i in issues:

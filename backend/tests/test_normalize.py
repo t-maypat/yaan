@@ -1,6 +1,6 @@
-"""S1: typed HERB records (2.5) and normalized rows (2.6), on an invented fixture.
+"""S1: typed HERB records and normalized rows, on an invented fixture.
 
-fixtures/herb_product.json is written by hand in HERB's verified shape (herb_format.md),
+fixtures/herb_product.json is written by hand in HERB's shape,
 with each quirk the recon found: a bot sender, file order ≠ time order, a timestamp tie,
 the flat Slack variant, doc versions, a review dated before its PR, an external
 EMP_ PR, and one link written two ways. No HERB content is copied.

@@ -1,4 +1,4 @@
-// clear_product_resolutions.cypher — forget or erase rewrote a product's events: drop up to $limit of their stored resolutions per call, so the next fold resolves everything afresh (D129)
+// clear_product_resolutions.cypher — forget or erase rewrote a product's events: drop up to $limit of their stored resolutions per call, so the next fold resolves everything afresh
 MATCH (e:Event {product_id: $product_id})
 WHERE e.res_v IS NOT NULL
 WITH e LIMIT $limit

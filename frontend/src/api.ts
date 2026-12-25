@@ -20,7 +20,7 @@ export type AnswerEvent = {
   abstain: boolean;
   validator?: { dropped?: unknown[]; model_abstained?: boolean };
   llm?: { model: string; turns: number; cost_usd: number; cached: boolean };
-  viewer_id?: string | null; // W7: answered as this person
+  viewer_id?: string | null; // answered as this person
   hidden_sources?: number; // sources that person may not see, left out
 };
 export type GraphNode = { id: string; label: string; name: string | null; cited: boolean };
@@ -50,7 +50,7 @@ export type Artifact = {
 };
 export type Product = { id: string; name: string; aliases: string[]; artifacts: number };
 
-// Sign-in (D100, D111). In org mode the API names a person on every call. The browser trades
+// Sign-in. In org mode the API names a person on every call. The browser trades
 // the token from `yaan token issue` once for an HttpOnly session cookie, so no script on the
 // page can read it; a sign-in proxy's header needs nothing at all. A 401 tells the app to ask
 // for a token; the demo never answers 401. Every call sends X-Yaan-CSRF, which the API asks of
@@ -274,7 +274,7 @@ export type Me = {
   auth: "none" | "token" | "header";
   mode: DataMode;
   you: { id: string; name: string | null; role: string | null } | null;
-  // may see the ops pages: people.yaml's `admin: true`, or everyone with no sign-in (D133)
+  // may see the ops pages: people.yaml's `admin: true`, or everyone with no sign-in
   admin?: boolean;
 };
 export const getMe = () => getJson<Me>("/me");
@@ -286,12 +286,12 @@ export type TruthCheck = {
   missing_ids?: string[];
   differing?: { id: string; tool: string; yaan: string }[];
 };
-// Admin (21.7, D133)
+// Admin
 export type AdminOverview = {
   worker: { status: string; why?: string | null; warning?: string | null; working?: string | null };
   // the last daily comparison with Jira, Linear, GitHub and GitLab; {} before the first
   check: { at_ms?: number; sources?: Record<string, TruthCheck> };
-  // FalkorDB's memory against its cap and how it persists (22.3, D136); `error` when INFO failed
+  // FalkorDB's memory against its cap and how it persists; `error` when INFO failed
   storage: {
     used_mb?: number;
     cap_mb?: number | null;
@@ -318,7 +318,7 @@ export type AdminOverview = {
 };
 // Not cached: an admin retries, revokes and looks again.
 export const getAdmin = () => send<AdminOverview>("GET", "/admin/overview");
-// The access audit log (22.5): who was shown which items, through which door, newest first
+// The access audit log: who was shown which items, through which door, newest first
 export type AuditLine = {
   ts: string;
   viewer: string | null;
@@ -335,7 +335,7 @@ export const retryDead = (id?: string) =>
   send<{ ingested: { id: string }[]; failed: { id: string; why: string }[] }>("POST", "/admin/dead/retry", { id: id ?? null });
 export const revokeToken = (id: string) => send<{ revoked: number }>("POST", "/admin/tokens/revoke", { id });
 
-// The Timeline (12.4): an issue's or PR's chain of states, each with its validity window.
+// The Timeline: an issue's or PR's chain of states, each with its validity window.
 export type Decider = { id: string; name: string | null; role?: string | null };
 export type Evidence = { artifact_id: string; quote: string; ts_iso?: string | null };
 export type ChainState = {
@@ -373,7 +373,7 @@ export type LineageSubject = {
 export type Lineage = { subject: string; product_id: string; subjects: LineageSubject[]; as_of?: string };
 export const getLineage = (id: string) => getJson<Lineage>(`/decision/${encodeURIComponent(id)}/lineage`);
 
-// The Graph Health and Eval pages (12.6).
+// The Graph Health and Eval pages.
 export type LabelCount = { labels: string; n: number };
 export type GraphHealth = {
   graph: string;
@@ -385,7 +385,7 @@ export type GraphHealth = {
   duplicate_ids: { id: string; n: number }[];
   linking: { mentions: number; unresolved: number; unresolved_pct: number };
   pr_chains: Record<string, unknown>[];
-  // items connectors couldn't ingest, per source and reason (D107)
+  // items connectors couldn't ingest, per source and reason
   dead_letters?: { source: string; reason: string; n: number; last_ms: number }[];
 };
 export const getGraphHealth = () => send<GraphHealth>("GET", "/graph/health");

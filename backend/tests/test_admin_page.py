@@ -1,6 +1,7 @@
-"""The Admin page and the first-run screen get what they show (D151). The page's types were
+"""The Admin page and the first-run screen get what they show. The page's types were
 written by hand and drifted: it read `why` where the API sends `error`, so every dead letter had
-an empty reason. Here the types in frontend/src/api.ts are held against what the API returns."""
+an empty reason. Here the types in frontend/src/api.ts are held against what the API returns.
+"""
 
 import re
 

@@ -1,5 +1,6 @@
-"""Who is asking (D100): sign-in modes, tokens, and the API acting as the signed-in person.
-No database: the routes' graph reads are faked."""
+"""Who is asking: sign-in modes, tokens, and the API acting as the signed-in person.
+No database: the routes' graph reads are faked.
+"""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -31,7 +32,7 @@ def signed(tmp_path, monkeypatch):
     monkeypatch.setattr(org, "PEOPLE_FILE", people)
     for cached in (get_settings, org.roster, org.accounts):
         cached.cache_clear()
-    # every test starts with empty per-person windows (module-wide in main, D124)
+    # every test starts with empty per-person windows (module-wide in main)
     minute, day = main.person_limits()
     monkeypatch.setattr(main, "ask_person_limiter", minute)
     monkeypatch.setattr(main, "ask_person_daily_limiter", day)
@@ -75,13 +76,13 @@ def test_a_proxy_header_counts_only_with_the_proxy_secret(signed, monkeypatch):
     assert auth.principal({**proxied, "x-forwarded-email": "KEN@acme.example"}) == "eid_0000beef"
     with pytest.raises(auth.AuthError, match="not in people.yaml"):
         auth.principal({**proxied, "x-forwarded-email": "eve@evil.example"})
-    # a proxy set up before the rename still sends X-Lore-Proxy-Secret (D144)
+    # a proxy set up before the rename still sends X-Lore-Proxy-Secret
     old = {"x-lore-proxy-secret": "s3cret", "x-forwarded-email": "ken@acme.example"}
     assert auth.principal(old) == "eid_0000beef"
 
 
 def test_oauth2_proxy_proves_itself_with_basic_auth(signed, monkeypatch):
-    """D133: oauth2-proxy's stable options can't set a fixed header, but can send
+    """Oauth2-proxy's stable options can't set a fixed header, but can send
     `Authorization: Basic <email>:<secret>` (the `sso` compose profile)."""
     import base64
 
@@ -101,7 +102,7 @@ def test_oauth2_proxy_proves_itself_with_basic_auth(signed, monkeypatch):
 
 
 def test_ops_pages_and_admin_endpoints_are_for_admins_only(signed, monkeypatch):
-    """D133 (F17): every signed-in person saw the ops pages; now only people.yaml's
+    """Every signed-in person saw the ops pages; now only people.yaml's
     `admin: true`. With no sign-in (the demo) everyone still does."""
     from app import llm
     from app.connectors import runner
@@ -201,7 +202,7 @@ def test_me_says_how_people_sign_in_and_who_you_are(signed, monkeypatch):
     assert refused.status_code == 401 and refused.json()["auth"] == "token"
 
 
-# --- D111: lifetimes, revoking one token, browser sessions, CSRF, security headers -------------
+# --- lifetimes, revoking one token, browser sessions, CSRF, security headers -------------
 def test_a_token_expires_and_remembers_when_it_was_last_used(signed, monkeypatch):
     from datetime import timedelta
 
@@ -306,10 +307,10 @@ def test_approvals_are_rate_limited_per_person_not_per_address(signed, monkeypat
     assert pri.post("/alerts/approve", json={"alert_id": "c"}).status_code == 200
 
 
-# --- the token file under concurrency (F6, D123) -----------------------------------------------
+# --- the token file under concurrency -----------------------------------------------
 def test_concurrent_first_uses_never_fail_and_never_corrupt_the_file(signed):
-    """The review's reproduction: at the top of an hour every token's first use stamps
-    last_used. Before D123 the threads shared one temp file: 500s, then a corrupt file."""
+    """At the top of an hour every token's first use stamps last_used, from many threads at once:
+    no request may fail and the file must stay whole."""
     import json
     import threading
 
@@ -361,7 +362,7 @@ def test_a_busy_token_file_skips_the_stamp_and_never_fails_the_request(signed, m
     assert auth._digest(token) not in auth._touched  # the next request tries the stamp again
 
 
-# --- limits per person, not per address (F5, D124) ------------------------------------------
+# --- limits per person, not per address ------------------------------------------
 def test_two_people_behind_one_address_each_have_their_own_question_limit(signed, monkeypatch):
     """The review's reproduction: two signed-in people behind one office address (or one TLS
     proxy) shared 6 questions a minute, so the 7th between them got 429."""

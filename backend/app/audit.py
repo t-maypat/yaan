@@ -1,4 +1,4 @@
-"""The access audit log (22.5): who was shown what, when, and through which door.
+"""The access audit log: who was shown what, when, and through which door.
 
 Each answer (web, MCP, Slack), each MCP tool call and each API read of items (an artifact, an
 entity, a decision's lineage or belief, alerts) appends one JSON line to
@@ -10,7 +10,7 @@ It names items and never copies them: no question, no words. So forgetting an it
 nothing here (its id names a tombstone from then on), and erasing a person drops the lines
 that name them as the viewer (`scrub`, from forget.erase_person). Whole months older than
 YAAN_AUDIT_MONTHS are deleted by the retention job. Yaan only appends; admins read it with
-`yaan audit` or on the Admin page. `yaan backup` carries it (22.2).
+`yaan audit` or on the Admin page. `yaan backup` carries it.
 """
 
 import json

@@ -1,4 +1,4 @@
-"""S3 chunking and embedding, and agent tool 1 search_artifacts (Phase 4).
+"""S3 chunking and embedding, and agent tool 1 search_artifacts.
 
 The `db` tests load the invented Widget fixture and replace the embedding model with a
 bag-of-words stand-in (same words → same vector), so they're fast and deterministic. One
@@ -77,7 +77,7 @@ def test_what_gets_chunked(widget):
     doc = by_id["doc:final_wdai_vision_document"]
     assert [c.field for c in doc] == ["text", "feedback"]
     link = next(c for a in widget if a.kind == "link" for c in by_id[a.id])
-    assert link.product_id is None  # links are shared across products (D023)
+    assert link.product_id is None  # links are shared across products
 
 
 def test_chunk_ids_are_stable(widget):
@@ -93,7 +93,7 @@ def test_keywords_drop_stopwords_and_any_query_syntax():
 
 
 def test_keywords_keep_the_products_own_name():
-    """Measured on dev (D042): dropping it cost 0.17 full-text hit@10, since within one
+    """Measured on dev: dropping it cost 0.17 full-text hit@10, since within one
     product's files the name separates that team's discussion from HERB's distractors."""
     assert tools.keywords("Demo URLs shared for abAIX's competitors?") == (
         "demo | urls | shared | abaix | competitors"
@@ -194,7 +194,7 @@ def test_people_adds_authors_and_participants(searchable):
     assert "authors" not in plain["results"][0]
 
 
-# --- product-scoped vector search (4.9, D042) ----------------------------------------------
+# --- product-scoped vector search ----------------------------------------------
 def unit(*weights: tuple[int, float]) -> list[float]:
     v = [0.0] * 384
     for i, w in weights:
@@ -270,7 +270,7 @@ def test_unscoped_vector_search_keeps_the_index(two_products):
 def test_a_big_graph_searches_a_product_from_the_index_and_scans_only_a_small_one(
     two_products, monkeypatch
 ):
-    """22.6 (D141): past SCAN_MAX_CHUNKS the exact scan would pass the read timeout. B holds
+    """Past SCAN_MAX_CHUNKS the exact scan would pass the read timeout. B holds
     most of the graph: the deep index fills k. A is crowded out (the index's nearest are B's,
     filtered away), so few of its chunks exist and its exact scan runs instead."""
     monkeypatch.setattr(tools, "SCAN_MAX_CHUNKS", 0)

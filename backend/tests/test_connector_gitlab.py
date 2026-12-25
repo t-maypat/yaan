@@ -1,7 +1,8 @@
-"""The GitLab connector (D090, experimental) against httpx's mock transport: no network, no
+"""The GitLab connector (experimental) against httpx's mock transport: no network, no
 token. The note object is the docs' own example (docs.gitlab.com/api/notes); the merge request
 uses the documented fields (iid, title, description, state, created_at, updated_at, web_url,
-author)."""
+author).
+"""
 
 import json
 
@@ -103,7 +104,7 @@ def test_the_daily_check_reads_the_list_only(conn):
 
 
 def test_when_a_merge_request_closed_reopened_and_merged_is_what_gitlab_says(conn):
-    """D148: closings and reopenings from its state events, the merge from the MR itself."""
+    """Closings and reopenings from its state events, the merge from the MR itself."""
     who = {"username": "hannah"}
     state = lambda value, at: {"state": value, "created_at": at, "user": who}  # noqa: E731
     events = [

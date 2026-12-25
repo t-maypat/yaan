@@ -1,4 +1,4 @@
-# Connector maps (Phase 17, D073-D074). The demo sandboxes play VizForce's team and hold only
+# Connector maps. The demo sandboxes play VizForce's team and hold only
 # labeled synthetic items ("[synthetic demo …]"); everything they send lands in the demo graph.
 # A seeded item can name the person it is written as: "[synthetic demo · as Name (eid_…)]".
 product: VizForce

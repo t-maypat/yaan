@@ -1,5 +1,6 @@
-"""`yaan export` / `yaan import` (D120): a graph through plain JSONL and back, the same graph.
-On the real server."""
+"""`yaan export` / `yaan import`: a graph through plain JSONL and back, the same graph.
+On the real server.
+"""
 
 import gzip
 import json

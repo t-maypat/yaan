@@ -1,4 +1,4 @@
-// clear_claim_edges.cypher — the edges a changed claim owns, removed before the fold links them again (D101)
+// clear_claim_edges.cypher — the edges a changed claim owns, removed before the fold links them again
 UNWIND $rows AS r
 MATCH (c:Claim {id: r.id})
 WITH c

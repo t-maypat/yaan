@@ -1,4 +1,4 @@
-"""Who may read what in org mode (H1, D109), and the scopes of text that leaves Yaan.
+"""Who may read what in org mode, and the scopes of text that leaves Yaan.
 
 - connectors.yaml must declare every non-Slack source's audience; Slack's comes from Slack;
 - a private Slack channel's members are synced, and it may not share a Yaan channel;
@@ -6,7 +6,8 @@
   everything the asker may read;
 - on a real graph (marked db): public / private / not-yet-synced channels, a pull request by
   its source's declared audience, and a membership sync that changes only what changed.
-These are the privacy guarantees: never skip them."""
+These are the privacy guarantees: never skip them.
+"""
 
 import pytest
 
@@ -104,7 +105,7 @@ class FakeSlack:
     def auth_test(self):
         return {"team_id": "T1"}
 
-    def users_list(self, **kw):  # all staff: outsiders have tests of their own (D147)
+    def users_list(self, **kw):  # all staff: outsiders have tests of their own
         return {"members": [{"id": "U1", "team_id": "T1"}, {"id": "U2", "team_id": "T1"}]}
 
     def users_info(self, user):
@@ -162,7 +163,7 @@ def test_a_private_slack_channel_may_not_share_a_yaan_channel(org_mode, written)
 
 def test_a_channel_the_bot_cant_see_is_never_guessed_public(org_mode, written):
     """Nor kept as it was (it may have turned private since): unknown, so hidden, and the
-    other channels' access is still read (D132)."""
+    other channels' access is still read."""
     fake = FakeSlack([{"name": "support", "id": "C1", "is_private": False}], {})
     maps = slack_maps({"support": "bug-support", "leads": "bug-leads"})
     conn = slack.SlackConnector(fake, "yaan_org", maps)
@@ -233,7 +234,7 @@ def test_a_direct_message_is_answered_from_what_the_asker_may_read(org_mode, mon
 
 
 def test_slack_questions_are_limited_per_asker_and_charged_to_them(org_mode, monkeypatch):
-    """D124: an @mention counts against its asker's own limits and daily budget, so one heavy
+    """An @mention counts against its asker's own limits and daily budget, so one heavy
     user can't use up everyone's questions."""
     from app import limits
     from app.agent import loop
@@ -350,7 +351,7 @@ def test_text_that_leaves_yaan_quotes_only_what_everyone_may_read(acme, monkeypa
 
 
 def test_slack_access_is_read_when_it_changes_or_every_ten_minutes(org_mode, written, monkeypatch):
-    """D132: every 30 s round listed every channel and every private channel's members; now
+    """Every 30 s round listed every channel and every private channel's members; now
     on a membership or channel event from the socket, else every ACCESS_EVERY_MS."""
     lists = []
 

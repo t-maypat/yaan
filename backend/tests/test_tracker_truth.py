@@ -1,8 +1,9 @@
-"""What Yaan says about a ticket or a pull request is what its own tool says (D148).
+"""What Yaan says about a ticket or a pull request is what its own tool says.
 
 The real Jira connector, sync round, matcher and fold run against a simulated Jira and clock;
 only the graph writes are replaced (an item's events replace its old ones, as in the live path).
-Then the same facts on the real server (marked db)."""
+Then the same facts on the real server (marked db).
+"""
 
 import datetime as dt
 import random
@@ -324,8 +325,8 @@ def test_a_bug_reported_in_chat_then_filed_is_one_issue(world):
 
 
 def test_customers_are_the_ones_the_tracker_names(world):
-    """D149: `customer_pattern` was read and then led nowhere: a team had no customers at all.
-    A ticket makes one, chat finds it by name, and a name only chat gives makes none."""
+    """`customer_pattern` names a team's customers. A ticket makes one, chat finds it by name, and
+    a name only chat gives makes none."""
     world.jira.file("OPS-1", "Export drops rows", text="Seen since Monday.\nCustomer: Hooli, Inc.")
     world.rounds()
     world.say("issue_reported", "Login loops", "'Login loops' for hooli inc and Initech")
@@ -339,7 +340,7 @@ def test_customers_are_the_ones_the_tracker_names(world):
 
 
 def test_after_any_history_yaan_says_what_jira_says(world):
-    """D154: the daily check, on random days in a tracker: tickets filed (some of them as done
+    """The daily check, on random days in a tracker: tickets filed (some of them as done
     already, or sharing a title), renamed, reassigned, commented on, closed and reopened by
     anyone, and chat about them in between."""
     rnd = random.Random(7)
@@ -425,7 +426,7 @@ def test_an_unchanged_ticket_costs_no_more_calls(world):
 
 
 def test_a_new_comment_on_an_old_ticket_does_not_bring_the_old_ones_back(world):
-    """D150: a version was forgotten a day after the cursor passed it, so the old comments a
+    """A version was forgotten a day after the cursor passed it, so the old comments a
     ticket's window returned were written (and read by the model) again every round."""
     world.jira.file("OPS-1", "Slow dashboard", assignee="A1")
     for n in range(20):
@@ -541,7 +542,7 @@ def test_a_pull_request_read_again_keeps_only_the_states_its_record_gives(org_mo
 @pytest.mark.db
 @pytest.mark.model
 def test_a_meeting_is_taken_in_and_read_by_who_was_there(org_mode, empty_graph):
-    """D152: the live path refused every transcript Meet and Zoom brought."""
+    """The live path refused every transcript Meet and Zoom brought."""
     org.prepare(empty_graph, "Acme", SOURCES)
     alice, bob = org.eid_for("alice@acme.example"), org.eid_for("bob@acme.example")
     a = Artifact(
@@ -559,7 +560,7 @@ def test_a_meeting_is_taken_in_and_read_by_who_was_there(org_mode, empty_graph):
     out = live.ingest_artifact(a, empty_graph)
     assert out["events"] == [] and out["llm_cost_usd"] == 0  # searched and quoted, not extracted
     assert live.versions(empty_graph, [a.id, "mtg:zoom-9"]) == {a.id: None}
-    live.mark_versions({a.id: 7}, empty_graph)  # taken in whole, at its source's version (D150)
+    live.mark_versions({a.id: 7}, empty_graph)  # taken in whole, at its source's version
     assert live.versions(empty_graph, [a.id]) == {a.id: 7}
     assert access.Access(alice, empty_graph).allowed({a.id}) == {a.id}
     assert access.Access(bob, empty_graph).allowed({a.id}) == set()
@@ -617,7 +618,7 @@ def test_a_ticket_keeps_its_key_and_what_the_tracker_says_in_the_graph(org_mode,
         }
     ]
     assert truth.ours(["jira:OPS-1", "jira:OPS-9", "pr:x"], empty_graph) == {"jira:OPS-1": "done"}
-    # the customer it names counts in a ranking, for whoever may read the ticket (D149)
+    # the customer it names counts in a ranking, for whoever may read the ticket
     hooli = org.customer_id("Hooli")
     [top] = tools.rank("issues_reported", "Acme", graph=empty_graph)["ranking"]
     assert (top["id"], top["name"], top["n"]) == (hooli, "Hooli", 1)

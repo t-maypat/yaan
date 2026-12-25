@@ -2,7 +2,7 @@
 
 Raw ```mermaid blocks show up as plain syntax in VS Code's preview, so the docs embed
 SVGs rendered by scripts/render_diagrams.py. These tests fail on a raw Mermaid block, a
-broken image link, an SVG older than its source, or a started phase without a guide.
+broken image link or an SVG older than its source.
 """
 
 import importlib.util
@@ -86,7 +86,7 @@ def test_public_pages_count_what_the_repo_holds():
 
 
 def test_the_site_lists_every_connector():
-    """All twelve connectors have been checked against the live tools (D145): the site lists
+    """All twelve connectors have been checked against the live tools: the site lists
     each one, with no "experimental" badge left."""
     from app.connectors.runner import SOURCES
     from app.org import SOURCE_NAMES
@@ -97,7 +97,7 @@ def test_the_site_lists_every_connector():
 
 
 def test_the_query_list_is_complete():
-    """Submission rule: docs/queries.md, linked from the README, lists every .cypher file
+    """docs/queries.md, linked from the README, lists every .cypher file
     (scripts/query_table.py builds it)."""
     import subprocess
     import sys
@@ -109,7 +109,7 @@ def test_the_query_list_is_complete():
 
 def test_the_readme_says_what_each_connector_reads_and_writes():
     """The README once said GitHub brought in issues and Slack all messages, while the code read
-    pull requests only and top-level messages only (review F13, D128). Each connector states
+    pull requests only and top-level messages only. Each connector states
     what it reads and writes in code; its row in the README's table must say exactly that."""
     from app.connectors.github import GitHubConnector
     from app.connectors.jira import JiraConnector

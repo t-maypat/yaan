@@ -1,5 +1,5 @@
-"""Does Yaan say what the tools say (D154)? "Fixed" in an answer is worth what the last sync was
-worth, and a missed change looks exactly like no change: nothing errors, the answer is just old.
+"""Compares Yaan's states with what the tools say now. A change a sync missed raises no error, so
+without this check Yaan would go on giving the old answer.
 So once a day the worker asks each tracker and code host for the state of everything that
 changed lately (its lists only: a few calls) and compares it with the graph.
 
@@ -93,7 +93,7 @@ def check(
         key = getattr(c, "state_key", c.name)
         try:
             sources[key] = compare(c.states(since), graph, c.name, now_ms)
-        except Exception as e:  # not asked is not "agrees"
+        except Exception as e:  # the tool could not be asked: report that, not agreement
             sources[key] = {"error": f"{type(e).__name__}: {e}"[:300]}
     result = {"at_ms": now_ms, "days": days, "sources": sources}
     filestate.write(path(graph), result)

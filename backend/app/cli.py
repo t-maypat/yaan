@@ -1,16 +1,12 @@
 """Yaan command line: `yaan <command>` or `python -m app.cli <command>`.
 
 The Makefile wraps these commands for Linux/macOS; on Windows call them directly.
-A command that isn't built yet exits with status 2 and names the phase that builds it.
-When a phase implements a command, it moves from PENDING to a `cmd_*` function in COMMANDS.
+Each command is a `cmd_*` function listed in COMMANDS.
 """
 
 import argparse
 import json
 import sys
-
-# command -> (docs/PLAN.md phase that builds it, help text)
-PENDING: dict[str, tuple[str, str]] = {}
 
 
 def cmd_schema(args: argparse.Namespace) -> int:
@@ -31,7 +27,7 @@ def cmd_schema(args: argparse.Namespace) -> int:
 
 
 def cmd_init(args: argparse.Namespace) -> int:
-    """Org mode (D097): create your graph with its indexes, then the product, the channels
+    """Org mode: create your graph with its indexes, then the product, the channels
     connectors.yaml declares and the people in people.yaml. Safe to run again."""
     from app import org, schema
     from app.connectors import base, runner
@@ -66,7 +62,7 @@ def cmd_init(args: argparse.Namespace) -> int:
 
 
 def cmd_people(args: argparse.Namespace) -> int:
-    """Org mode (D130): the people Yaan met in your tools who aren't in people.yaml, as entries
+    """Org mode: the people Yaan met in your tools who aren't in people.yaml, as entries
     to paste into it (give each a role, and an email to sign in with)."""
     import yaml
 
@@ -85,7 +81,7 @@ def cmd_people(args: argparse.Namespace) -> int:
 
 
 def cmd_token(args: argparse.Namespace) -> int:
-    """Sign-in tokens (D100, D111): issue one for a people.yaml person (shown once; only its
+    """Sign-in tokens: issue one for a people.yaml person (shown once; only its
     hash is kept; it expires after --days), list them, or revoke one (--id) or all of a
     person's tokens."""
     from app import auth, org
@@ -134,7 +130,7 @@ def cmd_token(args: argparse.Namespace) -> int:
 
 
 def cmd_belief(args: argparse.Namespace) -> int:
-    """What Yaan believed about an issue or PR at a moment (D101): the fold replayed over the
+    """What Yaan believed about an issue or PR at a moment: the fold replayed over the
     events it had learned by then. Read-only."""
     from app import db
     from app.agent.tools import parse_as_of
@@ -219,10 +215,10 @@ INGEST_STAGES = (
 
 
 def derived_stages(args: argparse.Namespace, graph: str, report: dict) -> None:
-    """`yaan ingest`'s fold, derive and sentinel stages: the derived layer (D101)."""
+    """`yaan ingest`'s fold, derive and sentinel stages: the derived layer."""
     if "fold" in args.stages:
         # every product with extracted events (`yaan extract`) becomes graph events; then each
-        # product with events is folded from the graph, writing only what changed (D101)
+        # product with events is folded from the graph, writing only what changed
         from app.ingest import events as event_store
         from app.ingest import extract, fold
 
@@ -231,7 +227,7 @@ def derived_stages(args: argparse.Namespace, graph: str, report: dict) -> None:
             [e for p in have for e in extract.read_events(p)], graph
         )
         if gone := fold.migrate_legacy(graph):
-            print(f"derived layer from before D101: {gone} nodes rewritten", file=sys.stderr)
+            print(f"derived layer from an early version: {gone} nodes to rewrite", file=sys.stderr)
         for product in event_store.products(graph):
             out = fold.fold_product(product, graph)
             print(
@@ -274,7 +270,7 @@ def cmd_ingest(args: argparse.Namespace) -> int:
 
     graph = args.graph or get_settings().yaan_graph
     products = args.products or read_split()["dev"]
-    schema.apply(graph)  # indexes before any MERGE (load order matters, decisions.md)
+    schema.apply(graph)  # indexes before any MERGE (load order matters)
     problems = schema.verify(graph)
     if problems:
         print(f"yaan ingest: schema problems on {graph!r}: {problems}", file=sys.stderr)
@@ -300,7 +296,7 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     from app import db
 
     if {"fold", "derive", "sentinel"} & set(args.stages):
-        with db.writer_lock(graph):  # the derived layer has one writer at a time (D101)
+        with db.writer_lock(graph):  # the derived layer has one writer at a time
             derived_stages(args, graph, report)
     print(f"{'query':<24}{'rows':>8}{'nodes+':>9}{'edges+':>9}{'props set':>11}")
     for query, r in report.items():
@@ -446,12 +442,12 @@ def cmd_eval(args: argparse.Namespace) -> int:
 
             if not args.heldout or args.limit or args.products or args.ids:
                 print(
-                    "yaan eval: --split test is the single held-out run (13.3): pass --heldout, "
+                    "yaan eval: --split test is the single held-out run: pass --heldout, "
                     "and no --limit, --products or --ids",
                     file=sys.stderr,
                 )
                 return 2
-            with split_guard.heldout_run(args.system, note="yaan eval --split test (13.3)"):
+            with split_guard.heldout_run(args.system, note="yaan eval --split test"):
                 run = run_herb.run(args.system, "test", workers=args.workers, progress=say)
         else:
             ids = Path(args.ids).read_text(encoding="utf-8").split() if args.ids else None
@@ -565,7 +561,7 @@ def cmd_bench_experts(args: argparse.Namespace) -> int:
 
 
 def cmd_export(args: argparse.Namespace) -> int:
-    """A graph as plain JSONL (D120): portable, unlike a snapshot's DUMP payload."""
+    """A graph as plain JSONL: portable, unlike a snapshot's DUMP payload."""
     import json
     from pathlib import Path
 
@@ -612,7 +608,7 @@ def cmd_snapshot(args: argparse.Namespace) -> int:
 
 
 def cmd_backup(args: argparse.Namespace) -> int:
-    """The graph and every state file of a deployment in one checked file (22.2, F16)."""
+    """The graph and every state file of a deployment in one checked file."""
     import json
     from pathlib import Path
 
@@ -651,7 +647,7 @@ def cmd_restore(args: argparse.Namespace) -> int:
 
 
 def cmd_persistence(args: argparse.Namespace) -> int:
-    """How FalkorDB keeps the graph on disk, and its memory against the cap (22.3)."""
+    """How FalkorDB keeps the graph on disk, and its memory against the cap."""
     import json
 
     from app import backup, db, snapshot
@@ -748,7 +744,7 @@ def cmd_connectors(args: argparse.Namespace) -> int:
         if args.action == "seed":
             print(json.dumps(seed_sandboxes(args.act, connectors), indent=1))
             return 0
-        if args.action == "health":  # the worker container's healthcheck (H1, D107)
+        if args.action == "health":  # the worker container's healthcheck
             health = runner.worker_health(graph)
             print(json.dumps(health))
             return 0 if health["status"] in ("ok", "waiting") else 1
@@ -759,7 +755,7 @@ def cmd_connectors(args: argparse.Namespace) -> int:
         if args.action == "retry":
             print(json.dumps(runner.retry(graph, args.id), indent=1))
             return 0
-        if args.action == "check":  # does the graph say what the tools say (D154)?
+        if args.action == "check":  # does the graph say what the tools say?
             from app.connectors import truth
 
             out = truth.check(connectors, graph, days=args.days)
@@ -778,7 +774,7 @@ def cmd_connectors(args: argparse.Namespace) -> int:
                 )
             failed = any(s.get("error") for s in out["sources"].values())
             return 1 if wrong or failed else 0
-        if args.action == "backfill":  # a dry run unless --yes (D114)
+        if args.action == "backfill":  # a dry run unless --yes
             out = runner.backfill(connectors, graph, args.days, spend=args.yes, again=args.again)
             print(json.dumps(out, indent=1, default=str))
             if not args.yes:
@@ -792,7 +788,7 @@ def cmd_connectors(args: argparse.Namespace) -> int:
                         print(
                             f"warning: one fold of {product} already takes {secs:.0f} s, and "
                             "every round that touches it pays that under the writer lock; a "
-                            "longer history makes it slower (review F3)",
+                            "longer history makes it slower",
                             file=sys.stderr,
                         )
             return 0
@@ -812,7 +808,7 @@ def cmd_connectors(args: argparse.Namespace) -> int:
 
 
 def cmd_forget(args: argparse.Namespace) -> int:
-    """Remove items from Yaan for good (F2, D125): every copy of their words goes (text,
+    """Remove items from Yaan for good: every copy of their words goes (text,
     chunks, vectors, the words of their events, quotes in alerts and drafts, dead letters, the
     LLM cache in org mode), the decisions are rebuilt without them, and a content-free
     tombstone keeps each id so no sync brings it back. A dry run unless --yes."""
@@ -839,7 +835,7 @@ def cmd_forget(args: argparse.Namespace) -> int:
 
 
 def cmd_erase(args: argparse.Namespace) -> int:
-    """Erase one person from Yaan (F2, D125): everything they wrote is forgotten, their node,
+    """Erase one person from Yaan: everything they wrote is forgotten, their node,
     tokens and directory entry deleted, their @-mentions in others' words replaced, and a hash
     of their id kept so their items stay out. Plain-text mentions of their name are listed for
     review. A dry run unless --yes."""
@@ -886,7 +882,7 @@ def cmd_erase(args: argparse.Namespace) -> int:
 
 
 def cmd_retention(args: argparse.Namespace) -> int:
-    """Forget what is past each tool's retention now (22.5); the worker does it daily. A dry
+    """Forget what is past each tool's retention now; the worker does it daily. A dry
     run unless --yes."""
     from app import db, retention
     from app.config import get_settings
@@ -901,7 +897,7 @@ def cmd_retention(args: argparse.Namespace) -> int:
 
 
 def cmd_audit(args: argparse.Namespace) -> int:
-    """Who was shown what (22.5): the newest lines of the access audit log first."""
+    """Who was shown what: the newest lines of the access audit log first."""
     from app import audit
     from app.config import get_settings
 
@@ -914,16 +910,16 @@ def cmd_audit(args: argparse.Namespace) -> int:
 # command -> (help text, handler)
 COMMANDS = {
     "schema": ("create and verify the indexes for a graph (queries/00_schema.cypher)", cmd_schema),
-    "init": ("org mode: create your graph, its product, channels and people (D097)", cmd_init),
-    "token": ("org mode: issue or revoke a person's sign-in token (D100)", cmd_token),
-    "people": ("org mode: people met in your tools, not yet in people.yaml (D130)", cmd_people),
-    "forget": ("remove items for good: every copy of their words, no re-sync (D125)", cmd_forget),
-    "erase": ("erase a person: what they wrote, their mentions, their account (D125)", cmd_erase),
-    "retention": ("org mode: forget what is past each tool's retention (22.5)", cmd_retention),
-    "audit": ("who was shown what: the access audit log, newest first (22.5)", cmd_audit),
-    "belief": ("what Yaan believed about an issue or PR at a moment (D101)", cmd_belief),
+    "init": ("org mode: create your graph, its product, channels and people", cmd_init),
+    "token": ("org mode: issue or revoke a person's sign-in token", cmd_token),
+    "people": ("org mode: people met in your tools, not yet in people.yaml", cmd_people),
+    "forget": ("remove items for good: every copy of their words, no re-sync", cmd_forget),
+    "erase": ("erase a person: what they wrote, their mentions, their account", cmd_erase),
+    "retention": ("org mode: forget what is past each tool's retention", cmd_retention),
+    "audit": ("who was shown what: the access audit log, newest first", cmd_audit),
+    "belief": ("what Yaan believed about an issue or PR at a moment", cmd_belief),
     "fetch-herb": ("download the HERB dataset (pinned revision) into data/herb", cmd_fetch_herb),
-    "rank-dev": ("rank products by change signals to pick the dev products (D017)", cmd_rank_dev),
+    "rank-dev": ("rank products by change signals to pick the dev products", cmd_rank_dev),
     "normalize": ("HERB products -> data/normalized/<product>/artifacts.jsonl (S1)", cmd_normalize),
     "split": ("draw the held-out test products once (seeded) into eval/split.json", cmd_split),
     "ingest": ("load normalized products into a graph (stages: structural)", cmd_ingest),
@@ -933,23 +929,23 @@ COMMANDS = {
     "bench-search": ("search hit@k / precision@k and latency on dev questions", cmd_bench_search),
     "ask": ("answer a question with the Yaan agent; --baseline = hybrid RAG", cmd_ask),
     "llm-check": ("one tiny LLM call: is the API key set and does it have credit?", cmd_llm_check),
-    "eval": ("answer a split's HERB questions and score them (Phase 5)", cmd_eval),
+    "eval": ("answer a split's HERB questions and score them", cmd_eval),
     "eval-report": ("rebuild eval/results/table.md from the results files", cmd_eval_report),
     "bench-experts": (
-        "who_knows vs HERB's component-expert answers on dev (10.8)",
+        "who_knows vs HERB's component-expert answers on dev",
         cmd_bench_experts,
     ),
-    "demo": ("reset the demo graph, or inject a synthetic message live (11.6)", cmd_demo),
-    "mcp": ("serve Yaan's read-only tools (and ask) over MCP on stdio (17.1)", cmd_mcp),
+    "demo": ("reset the demo graph, or inject a synthetic message live", cmd_demo),
+    "mcp": ("serve Yaan's read-only tools (and ask) over MCP on stdio", cmd_mcp),
     "snapshot": ("save the graph + live-path data to snapshots/ (no LLM; 15.2)", cmd_snapshot),
-    "seed": ("restore a snapshot (file or URL) and the demo graph, no API key (15.2)", cmd_seed),
-    "backup": ("the graph + tokens, cursors, people, ledger: one checked file (22.2)", cmd_backup),
-    "restore": ("bring a `yaan backup` file back: graph, then state files (22.2)", cmd_restore),
-    "persistence": ("memory vs cap, disk persistence; aof: switch on live (22.3)", cmd_persistence),
-    "export": ("write a graph to plain JSONL, readable anywhere (D120)", cmd_export),
-    "import": ("load a JSONL export into a new graph (D120)", cmd_import),
+    "seed": ("restore a snapshot (file or URL) and the demo graph, no API key", cmd_seed),
+    "backup": ("the graph + tokens, cursors, people, ledger: one checked file", cmd_backup),
+    "restore": ("bring a `yaan backup` file back: graph, then state files", cmd_restore),
+    "persistence": ("memory vs cap, disk persistence; aof: switch on live", cmd_persistence),
+    "export": ("write a graph to plain JSONL, readable anywhere", cmd_export),
+    "import": ("load a JSONL export into a new graph", cmd_import),
     "connectors": (
-        "company tools in, approved actions out: sync once, run, or status (17.2)",
+        "company tools in, approved actions out: sync once, run, or status",
         cmd_connectors,
     ),
 }
@@ -1133,7 +1129,7 @@ OPTIONS: dict[str, list[tuple[str, dict]]] = {
             "--heldout",
             {
                 "action": "store_true",
-                "help": "with --split test: confirm this is the single logged held-out run (13.3)",
+                "help": "with --split test: confirm this is the single logged held-out run",
             },
         ),
         ("--products", {"nargs": "+", "help": "a subset of the split's products"}),
@@ -1164,18 +1160,8 @@ def main(argv: list[str] | None = None) -> int:
         sub = commands.add_parser(name, help=help_text)
         for flag, options in OPTIONS.get(name, []):
             sub.add_argument(flag, **options)
-    for name, (phase, help_text) in PENDING.items():
-        commands.add_parser(name, help=f"{help_text} [not built yet: {phase}]")
     args, _ = parser.parse_known_args(argv)
-
-    if args.command in COMMANDS:
-        return COMMANDS[args.command][1](args)
-    phase, _ = PENDING[args.command]
-    print(
-        f"yaan {args.command}: not built yet; it arrives in {phase} (docs/PLAN.md).",
-        file=sys.stderr,
-    )
-    return 2
+    return COMMANDS[args.command][1](args)
 
 
 if __name__ == "__main__":

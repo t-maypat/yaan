@@ -1,4 +1,4 @@
-"""D103: confidence intervals from judged runs, recomputing the headline exactly. No LLM, no DB."""
+"""Confidence intervals from judged runs, recomputing the headline exactly. No LLM, no DB."""
 
 import json
 
@@ -40,7 +40,7 @@ def test_a_paired_difference_has_an_interval_around_it(tmp_path, monkeypatch):
 
 
 def test_the_metadata_baseline_adds_a_directory_of_who_and_where(monkeypatch):
-    """D103: plain RAG gets the customer -> company and person -> role joins as a document."""
+    """Plain RAG gets the customer -> company and person -> role joins as a document."""
     from app import db
     from app.eval import baseline_rag
 

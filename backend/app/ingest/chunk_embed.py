@@ -1,13 +1,13 @@
-"""S3 Chunk + embed. Built in Phase 4.
+"""S3 Chunk + embed.
 
 A message or thread = 1 chunk; meetings split by speaker turn (<= ~800 chars); docs
 by heading/paragraph. Embeddings on Chunk nodes only (384-d local model); full-text
-and vector indexes inside FalkorDB. Spec: docs/CONTEXT.md §9.3 (S3), §3.6 gotchas 7-8.
+and vector indexes inside FalkorDB.
 
 A chunk's `text` is always a verbatim span of one field of its artifact (`field`,
 `start_char`, `end_char`), so a quote taken from a chunk is an exact substring of the
 artifact. The embedding sees a short context header first (kind, title or channel,
-product); the stored text doesn't. Decisions: D030 (chunking), D031 (embeddings).
+product); the stored text doesn't.
 """
 
 import hashlib
@@ -19,7 +19,7 @@ from typing import Any
 from app.config import get_settings
 from app.ingest.normalize import Artifact
 
-MAX_CHARS = 800  # CONTEXT §9.3: meeting chunks of at most ~800 chars; used for every kind
+MAX_CHARS = 800  # a chunk's longest text, for every kind of artifact
 TRANSCRIPT_MARK = "\nTranscript\n"
 EMBED_BATCH = 64
 
@@ -90,7 +90,7 @@ def line_groups(text: str, start: int, max_chars: int = MAX_CHARS) -> Iterator[t
 
 
 def field_spans(a: Artifact) -> Iterator[tuple[str, str, Iterator[tuple[int, int]]]]:
-    """(field name, field text, spans) for every searchable field of an artifact (D030)."""
+    """(field name, field text, spans) for every searchable field of an artifact."""
     if a.kind == "message":
         if not a.system:  # bot notices (joined / created) only add noise to search
             yield "text", a.text, spans(a.text)
@@ -160,7 +160,7 @@ def chunk_products(products: dict[str, list[Artifact]]) -> list[Chunk]:
     return chunks
 
 
-# --- embeddings (D031) ----------------------------------------------------------------------
+# --- embeddings ----------------------------------------------------------------------
 @lru_cache
 def _model():
     from fastembed import TextEmbedding  # imported late: loading ONNX takes seconds
@@ -202,7 +202,7 @@ def _embed(texts: list[str], kind: str) -> list[list[float]]:
         from app.llm import cache_expiry
 
         model = _model()
-        expire = cache_expiry()  # org mode: vectors of a team's words don't outlive them (D125)
+        expire = cache_expiry()  # org mode: vectors of a team's words don't outlive them
         fresh_texts = [texts[i] for i in todo]
         if kind == "query":
             fresh = model.query_embed(fresh_texts)

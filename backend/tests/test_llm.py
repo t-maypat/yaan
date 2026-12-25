@@ -1,4 +1,4 @@
-"""The LLM gateway (4.4) and the baseline RAG (4.6), with a fake Anthropic client.
+"""The LLM gateway and the baseline RAG, with a fake Anthropic client.
 
 No test here calls the real API or spends money: `llm.client` is replaced by a stand-in
 that returns responses shaped like the SDK's (usage, stop_reason, content, parsed_output).
@@ -153,7 +153,7 @@ def test_the_ledger_is_never_read_half_written(tmp_path):
 
 
 def test_concurrent_calls_cannot_overshoot_the_cap_together(gateway):
-    """D098: each call holds its worst case before it runs, so N threads racing for a cap
+    """Each call holds its worst case before it runs, so N threads racing for a cap
     with room for two get exactly two through; before, all of them passed the check."""
     import threading
 
@@ -297,7 +297,7 @@ def test_baseline_accepts_quotes_from_the_title_and_shows_urls():
     assert 'url="https://github.com/o/r/pull/1"' in block
 
 
-# --- converse: the agent loop's multi-turn call (9.0) ---------------------------------------
+# --- converse: the agent loop's multi-turn call ---------------------------------------
 def turn_response(*blocks, stop="tool_use", inp=3000, out=150):
     return SimpleNamespace(
         content=list(blocks),
@@ -397,7 +397,7 @@ def test_a_ledger_held_open_elsewhere_is_retried_not_lost(gateway, monkeypatch):
 
 
 def test_a_prices_file_adds_a_model_and_changes_a_price(tmp_path, monkeypatch):
-    """D121: YAAN_PRICES_FILE overrides or extends the price table; a model nobody priced is
+    """YAAN_PRICES_FILE overrides or extends the price table; a model nobody priced is
     still refused (the spend cap can't hold without a price)."""
     path = tmp_path / "prices.yaml"
     path.write_text("claude-haiku-5-5: [0.2, 1.0, 0.25, 0.02]\nmy-model: [1, 2, 0, 0]\n")
@@ -411,7 +411,7 @@ def test_a_prices_file_adds_a_model_and_changes_a_price(tmp_path, monkeypatch):
         llm.cost_usd("my-model", 1, 1)
 
 
-# --- budgets in org mode (F8, D124) --------------------------------------------------------------
+# --- budgets in org mode --------------------------------------------------------------
 def org_budgets(monkeypatch, **caps):
     settings = llm.get_settings().model_copy(
         update={"yaan_data_mode": "org", "yaan_daily_spend_cap_usd": 1.0, **caps}
@@ -420,7 +420,7 @@ def org_budgets(monkeypatch, **caps):
 
 
 def test_answers_cannot_use_up_what_extraction_needs(gateway, monkeypatch):
-    """F8: answers and extraction shared one cap, so a day of heavy asking paused ingestion
+    """Answers and extraction shared one cap, so a day of heavy asking paused ingestion
     and the graph went quietly stale. In org mode answers get a share (half by default)."""
     org_budgets(monkeypatch)
     path = llm.ledger_path()

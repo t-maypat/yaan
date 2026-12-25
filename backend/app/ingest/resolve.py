@@ -1,4 +1,4 @@
-"""S7 entity resolution for extracted events (Phase 8.2, R1-5 / D041).
+"""S7 entity resolution for extracted events.
 
 Issues are keyed by their normalized title within a product: `iss:<product>:<hash>`.
 `issue_reported` events create issues. Every later issue event (resolved, dismissed,
@@ -13,19 +13,18 @@ reopened) is matched to one in this order, and each step is logged:
    other event stays unresolved (logged, not guessed).
 Fuzzy steps compare `core` titles: generic words ("incorrect", "bug", "the") removed.
 
-Tickets (D148). A tracker (Jira, Linear) gives each ticket a key, and its events carry it
+Tickets. A tracker (Jira, Linear) gives each ticket a key, and its events carry it
 (`ticket`, e.g. "jira:OPS-101"): that is the issue, whatever its title says. Two tickets may share
 a title, and a renamed ticket stays itself. A message that names a key ("OPS-101 is fixed") is
 about that ticket, before any comparison of titles. A bug reported in chat and then filed under
 the same title is one issue: the ticket joins it. So is a ticket and a later report in chat that
 gives its key or its title.
 
-`strict` (org mode, D148): when several issues fit a reference equally well ("the login bug", with
+`strict` (org mode): when several issues fit a reference equally well ("the login bug", with
 four tickets about login), none is chosen. HERB's titles are unique and quoted, so there the best
 guess was right; in a team's own chat it closed whichever title was shortest.
 
 PR references ("PR#12", "PR# 10", a pull url) resolve to the product's own PR ids.
-Spec: docs/CONTEXT.md §9.3 (S7); PLAN.md R1-5.
 """
 
 import hashlib
@@ -50,7 +49,7 @@ TICKET_KEY = re.compile(r"\b[A-Z][A-Z0-9_]+-\d+\b")  # OPS-101, as Jira and Line
 
 
 # Both are pure, and the fold compares every event's title with every known issue's: cached,
-# each distinct title is normalized once per process instead of once per comparison (D112).
+# each distinct title is normalized once per process instead of once per comparison.
 @lru_cache(maxsize=1 << 16)
 def norm_title(title: str) -> str:
     t = re.sub(r"[\"'‘’“”`]", "", title).casefold()
@@ -98,7 +97,7 @@ class Issue:
     description: str = ""  # the report's quote: later messages may reuse its wording
     assignee: str | None = None  # who the report asked to take it
     aliases: set[str] = field(default_factory=set)
-    ticket: str | None = None  # the tracker's own name for it, "jira:OPS-101" (D148)
+    ticket: str | None = None  # the tracker's own name for it, "jira:OPS-101"
 
 
 @dataclass
@@ -106,7 +105,7 @@ class Resolution:
     issues: dict[str, Issue]
     events: list[dict[str, Any]]  # every input event, with issue_id / pr_id / how set
     unresolved: list[dict[str, Any]]
-    # what to store on the events for the next pass (D129): {id, issue, how} for each issue
+    # what to store on the events for the next pass: {id, issue, how} for each issue
     # event whose result is new or changed, and the ids of past events no longer in the pass
     store: list[dict[str, Any]] = field(default_factory=list)
     gone: list[str] = field(default_factory=list)
@@ -115,7 +114,7 @@ class Resolution:
 
 @dataclass
 class Prior:
-    """The last pass's results, read back from the events (D129). `results` maps an event id
+    """The last pass's results, read back from the events. `results` maps an event id
     to (issue id or None, how); `gone` holds the past events not in this pass (retracted or
     forgotten since), whose issues are gone unless another event makes them."""
 
@@ -161,7 +160,7 @@ def made(e: dict[str, Any]) -> Issue:
 
 
 class Known:
-    """One product's issues so far, indexed for the matcher (D129): `match_issue` gives the
+    """One product's issues so far, indexed for the matcher: `match_issue` gives the
     same answers as a scan of every issue, but each step looks only at issues that can win."""
 
     def __init__(self) -> None:
@@ -232,7 +231,7 @@ def resolve(
 ) -> Resolution:
     """Resolve one or more products' verified events. `prs` maps product -> its own PRs.
 
-    With `prior` (the last pass's stored results, D129) an issue event keeps its stored
+    With `prior` (the last pass's stored results) an issue event keeps its stored
     result unless it is new, its issue changed, or an issue that changed (made by another
     event now, or no longer made at all) could take part in its match (`touched`). The
     result is the one a full pass gives; only the matching work is skipped. `strict`: don't
@@ -297,7 +296,7 @@ def resolve(
     timeline = sorted([*((e, False) for e in gone), *((e, True) for e in events)],
                       key=lambda x: order(x[0]))  # fmt: skip
     for e, live in timeline:
-        if not live:  # a past event no longer here: what it made is gone, or made elsewhere
+        if not live:  # a past event was removed: its issue is gone, or another event makes it now
             lost(e)
             continue
         e = dict(e)
@@ -393,7 +392,7 @@ def match_issue(
 
     def best(score, pool: list[Issue], cores: list[str], floor: float) -> tuple | None:
         # Only issues at the floor can win, so a scan in rapidfuzz finds them (from a hair
-        # below it, so no rounding drops one) and only they are ranked (D129). Ties ("cache
+        # below it, so no rounding drops one) and only they are ranked. Ties ("cache
         # invalidation" is a subset of two titles) go to the same channel, then to the closer
         # whole string, then to the id.
         found = process.extract(c, cores, scorer=score, score_cutoff=floor - 0.5, limit=None)
@@ -448,7 +447,7 @@ def match_issue(
 
 
 class PrIndex:
-    """A product's own PRs by number (D129: a lookup per reference, not a scan of every PR)."""
+    """A product's own PRs by number (a lookup per reference, not a scan of every PR)."""
 
     def __init__(self, prs: list[Artifact]) -> None:
         self.number: dict[int, list[Artifact]] = defaultdict(list)
@@ -476,8 +475,3 @@ class PrIndex:
                 return max(before, key=lambda p: p.ts_ms or 0).id, "number:newest"
             return None, f"number {num}: {len(same)} candidates"
         return None, "unparsed reference"
-
-
-def resolve_pr(ref: str | None, prs: list[Artifact], e: dict[str, Any]) -> tuple[str | None, str]:
-    """A PR reference as written -> the product's own PR id, or (None, reason)."""
-    return PrIndex(prs).find(ref, e)

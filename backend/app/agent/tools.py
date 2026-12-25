@@ -1,8 +1,7 @@
-"""Agent tools 1-14. search_artifacts in Phase 4, the rest in Phases 9-11.
+"""The agent's tools.
 
 Read-only; accept names or ids; return compact JSON with evidence_ids and the .cypher
 file used; explain the why (path/edges), not just values.
-Spec: docs/CONTEXT.md §9.6 (tool table and design rules).
 """
 
 import json
@@ -19,11 +18,11 @@ from app.ingest.chunk_embed import embed_query
 RRF_K = 60  # reciprocal rank fusion constant (Cormack et al.); damps the top ranks
 # Chunks per list fed to fusion, per result wanted: enough for per-artifact grouping to
 # leave k. Deeper lists let weak matches found by both lists crowd out strong hits found by
-# one; dev hybrid hit@20 is 0.958 at 3 vs 0.906 at 5 (D042).
+# one; dev hybrid hit@20 is 0.958 at 3 vs 0.906 at 5.
 DEPTH_FACTOR = 3
 INDEX_FACTOR = 5  # the graph-wide vector index is asked for more: its filters apply after it
 MAX_FETCH = 200
-# A product's exact vector scan costs ~1.5 µs a chunk (22.6, D141): ~0.45 s at this size, so a
+# A product's exact vector scan costs ~1.5 µs a chunk: ~0.45 s at this size, so a
 # graph holding more chunks searches a product from the index first (asked this deep)
 SCAN_MAX_CHUNKS = 300_000
 INDEX_FETCH_DEEP = 1_000
@@ -51,7 +50,7 @@ def keywords(text: str) -> str:
     require "what", "the" and every other word to appear. Words are \\w+ tokens, so no
     query syntax (`|`, `-`, `%`, quotes) can come from the user's text. The product's own
     name stays in: within one product's files it separates that team's discussion from
-    HERB's distractors (dropping it cost 0.17 full-text hit@10 on dev, D042).
+    HERB's distractors (dropping it cost 0.17 full-text hit@10 on dev).
     """
     words = [w for w in re.findall(r"\w+", text.lower()) if len(w) > 1 and w not in STOPWORDS]
     return " | ".join(list(dict.fromkeys(words))[:MAX_KEYWORDS])
@@ -76,8 +75,8 @@ def search_artifacts(
     `mode` is for evaluation and ablations: full-text only, vector only, or both fused.
     `full_text` adds each best chunk's whole text (the baseline RAG reads it; agents quote
     from get_artifact instead). `people` adds each artifact's author and participant ids,
-    the metadata HERB's own RAG documents carry (D036). `reach`: a viewer's (Access.reach):
-    only what they may read is ranked (D131).
+    the metadata HERB's own RAG documents carry. `reach`: a viewer's (Access.reach):
+    only what they may read is ranked.
     """
     from app.agent.access import UNSCOPED
 
@@ -109,10 +108,10 @@ def search_artifacts(
         elif chunk_total(graph) <= SCAN_MAX_CHUNKS:
             # With a product, score its own chunks exactly: the index returns the nearest
             # chunks graph-wide, and filtering those by product loses most of them once
-            # several products share the graph (D042).
+            # several products share the graph.
             names = ["search_vector_scoped"]
         else:
-            # A big graph (22.6, D141): the exact scan would pass the read timeout. The index,
+            # A big graph: the exact scan would pass the read timeout. The index,
             # asked deep, fills k for a product holding much of the graph; one it can't fill
             # holds few chunks, so its exact scan is cheap again.
             names = ["search_vector"]
@@ -203,7 +202,7 @@ def chunk_total(graph: str | None) -> int:
     return n
 
 
-# --- agent tools that need no extraction: slice A (9.0, D038) ------------------------------
+# --- agent tools that need no extraction --------------------------------------
 # Each returns compact JSON-ready data with the .cypher files it ran, so an answer can show
 # its work. Product-level tools list everything the product has (tens of rows): the model
 # reads the full set instead of trusting a top-k search not to miss one.
@@ -224,10 +223,10 @@ def cut_note(cut: bool, shown: int) -> dict[str, str]:
     }
 
 
-# --- lists longer than an answer can hold (D149) --------------------------------------------
-# A list used to be its first LIST_CAP rows by date: past 200 issues, "what is still open?" was
-# answered from the oldest ones. Now a longer list is picked from a light read of every row
-# (id, state, date): what matches the question, the newest first, and counted in full.
+# --- lists longer than an answer can hold --------------------------------------------
+# A list longer than LIST_CAP is picked from a light read of every row (id, state, date): the
+# newest rows that match the question, with every match counted. Cutting by date alone would answer
+# "what is still open?" from the oldest issues.
 LIST_CAP = 200  # rows of a list shown with their detail
 INDEX_CAP = 50_000  # one product's issues or pull requests, read light
 CHECK_MAX = 5_000  # matches looked up for what a signed-in asker may see, newest first
@@ -319,7 +318,7 @@ def clip(text: str | None, limit: int) -> str | None:
 
 def resolve_entity(text: str, product_id: str | None = None, graph: str | None = None) -> dict:
     """Tool 2: a name, codename or role -> ids. Questions say "CollaborateForce" and
-    "Engineering Lead"; the text says "abAIX" and people's names (D038 evidence)."""
+    "Engineering Lead"; the text says "abAIX" and people's names."""
     words = " ".join(re.findall(r"\w+", text))  # full-text ANDs the words; no syntax passes
     out: dict[str, Any] = {"text": text, "cypher": ["resolve_product.cypher"]}
     out["products"] = db.run("resolve_product", {"text": text.strip()}, graph=graph).rows
@@ -362,7 +361,7 @@ def doc_discussion(doc: str, product_id: str, graph: str | None = None) -> dict:
     (until a newer version is shared there) and the meetings that discussed its type.
 
     Checked on the 5 dev "authors and key reviewers" questions: author + discussion +
-    meeting speakers held every person in HERB's answer (D038).
+    meeting speakers held every person in HERB's answer.
     """
     found = db.run("find_docs", {"product_id": product_id, "doc": doc}, graph=graph).rows
     by_base: dict[str, list[dict[str, Any]]] = {}
@@ -383,7 +382,7 @@ def doc_discussion(doc: str, product_id: str, graph: str | None = None) -> dict:
                 ],
                 "authors": sorted(authors),
                 # Two lists, not a flag: the model read a flagged author summary as the
-                # author's own suggestions (D047). The review is what others said.
+                # author's own suggestions. The review is what others said.
                 "feedback": [
                     {**m, "text": clip(m["text"], LIST_TEXT_CHARS)}
                     for m in messages
@@ -439,12 +438,12 @@ def list_prs(
     allowed: Allowed | None = None,
 ) -> dict:
     """Tool 5, PR case: the product's own pull requests with their status chain from the PR
-    record and its reviews (D028), plus what the team said to do with each in Slack: the
-    `pr:<id>/action` chain from extracted claims (D049). External PRs are left out.
+    record and its reviews, plus what the team said to do with each in Slack: the
+    `pr:<id>/action` chain from extracted claims. External PRs are left out.
 
-    With `as_of_ms` (R2) every PR shows the state in force at that moment: PRs opened later
+    With `as_of_ms` every PR shows the state in force at that moment: PRs opened later
     are left out, the chain stops there, and only what was said by then is kept. More than
-    LIST_CAP matches: the newest, with every match counted by its status (D149); `allowed` is
+    LIST_CAP matches: the newest, with every match counted by its status; `allowed` is
     the asker's (Access.allowed), so both are over what they may see."""
     as_of = as_of_ms is not None
     params = {
@@ -511,7 +510,7 @@ def list_prs(
 
 
 UNRESOLVED = ("reported", "reopened")
-# how a claim found its issue, when it compared wordings (resolve.py): said beside it (D149)
+# how a claim was matched to its issue when only the wording linked them (resolve.py)
 GUESSED = {
     "fuzzy": "a similar title",
     "partial": "similar words, in the same channel",
@@ -535,14 +534,14 @@ def list_issues(
     as_of_ms: int | None = None,
     allowed: Allowed | None = None,
 ) -> dict:
-    """Tool 5, issue case (slice B): canonical customer issues (S7, D049) with their current
+    """Tool 5, issue case: canonical customer issues (S7) with their current
     status from the fold, the status history as claims with quotes, the assignee, reporting
     customers and companies, and the PRs that fixed them. `status='unresolved'` means
     reported or reopened; `company` keeps issues reported by that company's customers.
 
-    With `as_of_ms` (R2) each issue shows the status in force at that moment (its decision's
+    With `as_of_ms` each issue shows the status in force at that moment (its decision's
     validity window holds it), issues reported later are left out, and the history stops. More
-    than LIST_CAP issues: the newest that match, every match counted (D149, as list_prs)."""
+    than LIST_CAP issues: the newest that match, every match counted (as list_prs)."""
     as_of = as_of_ms is not None
     query_status = None if status == "unresolved" or as_of else status
     params = {"product_id": product_id, "status": query_status, "ids": None}
@@ -581,7 +580,7 @@ def list_issues(
             how = GUESSED.get((h.pop("how") or "").partition(":")[0])
             if how and org.active():  # a team's own chat: the model may say it isn't certain
                 h["matched_by"] = how
-        for key in ("ticket", "tracker_status"):  # only a tracker's issue has them (D148)
+        for key in ("ticket", "tracker_status"):  # only a tracker's issue has them
             if r.get(key) is None:
                 r.pop(key, None)
         if as_of:
@@ -619,7 +618,7 @@ _PRODUCT_IDS: dict[str | None, frozenset[str]] = {}
 
 def product_ids(graph: str | None = None, refresh: bool = False) -> frozenset[str]:
     """Every Product id in the graph, cached per graph; `loop.call_tool` refuses ids outside
-    it, after one re-read so a product added since is still found (D070)."""
+    it, after one re-read so a product added since is still found."""
     if refresh or graph not in _PRODUCT_IDS:
         rows = db.run("list_products", {"limit": 100}, graph=graph).rows
         _PRODUCT_IDS[graph] = frozenset(r["id"] for r in rows)
@@ -640,7 +639,7 @@ def links_shared(product_id: str, graph: str | None = None) -> dict:
     params = {"product_id": product_id, "order": 1}
     rows, cut = db.run_capped("links_shared", params, cap=150, graph=graph)
     note = {}
-    if cut:  # the newest ones, in time order (D149)
+    if cut:  # the newest ones, in time order
         params |= {"order": -1, "limit": 150}
         rows = db.run("links_shared", params, graph=graph).rows[::-1]
         note = {"truncated": "the newest 150 are listed and more exist: say 'at least 150'"}
@@ -680,7 +679,7 @@ def match_areas(topic: str, areas: list[dict]) -> list[dict]:
 
 def collab_paths(pairs: list[tuple[str, str]], graph: str | None = None) -> dict[tuple, list]:
     """Shortest COLLAB paths (<= 4 hops, FalkorDB shortestPath) for (from, to) person pairs:
-    {(a, b): [names along the path]}; an empty list when they aren't connected (D065)."""
+    {(a, b): [names along the path]}; an empty list when they aren't connected."""
     if not pairs:
         return {}
     rows = db.run_all(
@@ -690,7 +689,7 @@ def collab_paths(pairs: list[tuple[str, str]], graph: str | None = None) -> dict
 
 
 def who_knows(topic: str, product_id: str, graph: str | None = None) -> dict:
-    """Tool 10 (10.7, D059): who knows an area of the product best. The topic is matched to
+    """Tool 10: who knows an area of the product best. The topic is matched to
     the product's areas (bug components and development work items). For each area: the
     experts by degree-of-authorship with recency (`author` = holds the area), the PRs they
     wrote there as quotable evidence, the listed owner (who its issues are assigned to), and
@@ -770,7 +769,7 @@ def who_knows(topic: str, product_id: str, graph: str | None = None) -> dict:
                 "experts": ranked,
                 "single_expert": len(authors) == 1,
                 # each owner with the issue's report message, which asks them to take it:
-                # the listed owner is a graph fact, and this is the quote that backs it (D074)
+                # the listed owner is a graph fact, and this is the quote that backs it
                 "listed_owners": [
                     {
                         "id": o["id"],
@@ -785,7 +784,7 @@ def who_knows(topic: str, product_id: str, graph: str | None = None) -> dict:
                 ],
             }
         )
-    # how each area's first listed owner reaches its top expert, when they differ (D065)
+    # how each area's first listed owner reaches its top expert, when they differ
     pairs = []
     for a in out_areas:
         if (
@@ -829,7 +828,7 @@ def who_knows(topic: str, product_id: str, graph: str | None = None) -> dict:
     return out
 
 
-# --- R2: the rest of the toolset (decisions, as-of, rankings, absences, impact, people) -----
+# --- agent tools over the derived layer ----------------------------------------------
 ISO_FORMAT = "%Y-%m-%dT%H:%M:%SZ"  # the artifacts' ts_iso form, so ISO strings compare in order
 DAY_MS = 86_400_000
 PR_NUMBER = re.compile(r"(?:\bPR\s*#?\s*|#)(\d+)\b", re.IGNORECASE)
@@ -934,7 +933,7 @@ def _state(row: dict, as_of_ms: int | None) -> dict:
         ],
     }
     if row["ts_inferred"]:
-        out["time_inferred"] = True  # HERB has no merged_at / closed_at (D028)
+        out["time_inferred"] = True  # HERB has no merged_at / closed_at
     for key in ("refused", "alerts", "responses", "precedents"):
         items = [x for x in row[key] if x.get("id") or x.get("artifact_id")]
         if items:
@@ -945,7 +944,7 @@ def _state(row: dict, as_of_ms: int | None) -> dict:
 def decision_lineage(
     subject: str, product_id: str, as_of_ms: int | None = None, graph: str | None = None
 ) -> dict:
-    """Tool 6 (R2): how an issue's or PR's state changed over time and why. Each state comes
+    """Tool 6: how an issue's or PR's state changed over time and why. Each state comes
     with its validity window, who decided it, the verbatim evidence, the claims behind it
     with the authority verdict, refused claims, the alerts it raised, the responses it caused
     and similar earlier cases. `as_of_ms` marks the state in force at that moment."""
@@ -982,7 +981,7 @@ def decision_lineage(
 
 
 def impact_of(subject: str, product_id: str, graph: str | None = None) -> dict:
-    """Tool 11 (R2): the blast radius of an issue's or PR's current state (11.2, D053): the
+    """Tool 11: the blast radius of an issue's or PR's current state: the
     fixing PRs with authors and reviewers, reporting customers and their companies,
     assignees, other issues on the same component, the evidence of the state it replaced,
     WORKS_ON teams and CAUSED decisions."""
@@ -1046,7 +1045,7 @@ ALERT_KEYS = (
 def open_alerts(
     product_id: str | None, status: str | None = "open", kind: str | None = None, graph=None
 ) -> dict:
-    """Tool 12 (R2): the Change Sentinel's alerts (11.1, 11.5): regressions, reopenings,
+    """Tool 12: the Change Sentinel's alerts: regressions, reopenings,
     reversals, unauthorized changes, work outside the working group, key people; each with
     the change, its evidence quote and who it notifies."""
     params = {"status": status, "product_id": product_id, "alert_id": None, "artifact_id": None}
@@ -1095,7 +1094,7 @@ ISSUE_METRICS = {  # metric -> which of a company's issues count
 def rank(
     metric: str, product_id: str, by: str | None = None, k: int | None = None, graph=None
 ) -> dict:
-    """Tool 7 (R2): a ranking counted by the graph, not by the model. People by PR and bug
+    """Tool 7: a ranking counted by the graph, not by the model. People by PR and bug
     work, or companies (by='customer': customers) by the issues they reported. Ties share a
     rank; each row names its evidence."""
     k = min(k or 10, 50)
@@ -1105,7 +1104,7 @@ def rank(
             "answer what was asked without comparing people"
         )
     if metric in PEOPLE_METRICS:
-        skip = sorted(org.bots(graph or "")) if org.active() else []  # programs (D152)
+        skip = sorted(org.bots(graph or "")) if org.active() else []  # programs
         params = {"product_id": product_id, "metric": metric, "skip": skip}
         rows, cut = db.run_capped("rank_people", params, cap=200, graph=graph)
         ranking = [{**r, "n": int(r["n"])} for r in rows]
@@ -1117,7 +1116,7 @@ def rank(
         ranking = []
         for r in rows:
             counted = [i for i in r["issues"] if ISSUE_METRICS[metric](i)]
-            if counted:  # n counts them all; a big reporter's row names some of them (D149)
+            if counted:  # n counts them all; a big reporter's row names some of them
                 some = counted[:RANK_EVIDENCE]
                 ranking.append(
                     {"id": r["id"], "name": r["name"], "n": len(counted), "issues": some}
@@ -1152,7 +1151,7 @@ MISSING_KINDS = (
 
 
 def find_missing(kind: str, product_id: str, graph: str | None = None) -> dict:
-    """Tool 8 (R2): what has no path where one is expected (absence-of-path queries):
+    """Tool 8: what has no path where one is expected (absence-of-path queries):
     resolved issues no PR fixes, open issues with no fix in progress, issues nobody was
     assigned, own PRs nobody reviewed, areas only one person holds (no backup)."""
     if kind not in MISSING_KINDS:
@@ -1173,7 +1172,7 @@ def resolve_person(
     text: str, product_id: str | None, graph: str | None = None
 ) -> tuple[dict | None, list[dict]]:
     """A person's id from an id or a name: (best match, namesakes). Namesakes are common in
-    HERB (98 names for 530 people), so the one most active in the product wins (D037)."""
+    HERB (98 names for 530 people), so the one most active in the product wins."""
     t = text.strip()
     if t.startswith("eid_"):
         return {"id": t}, []
@@ -1192,7 +1191,7 @@ def resolve_person(
 
 
 def connection_path(a: str, b: str, product_id: str | None, graph: str | None = None) -> dict:
-    """Tool 13 (R2, D065): the shortest chain of people who work together (COLLAB: shared
+    """Tool 13: the shortest chain of people who work together (COLLAB: shared
     reviews, meetings and chats) between two people, at most 6 hops, with each tie."""
     pa, alt_a = resolve_person(a, product_id, graph)
     pb, alt_b = resolve_person(b, product_id, graph)
@@ -1220,7 +1219,7 @@ def connection_path(a: str, b: str, product_id: str | None, graph: str | None = 
 
 
 def person_profile(person: str, product_id: str | None, graph: str | None = None) -> dict:
-    """Tool 4 (R2): one person: role, team, manager, working group, PageRank / betweenness
+    """Tool 4: one person: role, team, manager, working group, PageRank / betweenness
     rank, what they did per product, the areas they know, closest collaborators, open
     issues assigned to them, and their latest artifacts in the product (to cite)."""
     found, namesakes = resolve_person(person, product_id, graph)
@@ -1289,7 +1288,7 @@ def agent_search(
 # Strict schemas share one budget per request (structured-outputs docs, read 17 Oct): at
 # most 20 strict tools, 24 optional parameters and 16 union-typed parameters (anyOf or
 # nullable) across all of them. 17 tools with nullable parameters came to 28 unions (a 400),
-# so optional parameters are left out of `required` instead of being nullable (D068).
+# so optional parameters are left out of `required` instead of being nullable.
 OPTIONAL = "x-yaan-optional"
 
 
@@ -1567,7 +1566,7 @@ def _graph_query_spec() -> dict[str, Any]:
     )
 
 
-# --- the registry (R2): one entry per tool, used by the loop and the MCP server ------------
+# --- the registry: one entry per tool, used by the loop and the MCP server ------------
 class ToolInputError(ValueError):
     """Arguments a tool can't use as given; the model sees the message and can retry."""
 
@@ -1597,8 +1596,8 @@ class Scope:
     product_id: str | None = None
     as_of_ms: int | None = None
     graph: str | None = None
-    reach: dict[str, Any] | None = None  # a viewer's: search reads only what they may (D131)
-    allowed: Allowed | None = None  # a viewer's: long lists pick and count only theirs (D149)
+    reach: dict[str, Any] | None = None  # a viewer's: search reads only what they may
+    allowed: Allowed | None = None  # a viewer's: long lists pick and count only theirs
 
 
 @dataclass(frozen=True)
@@ -1676,5 +1675,5 @@ REGISTRY: dict[str, Tool] = {
 }
 # The answer agent's tools, in a fixed order (part of every cached turn's key).
 TOOL_SPECS = [t.spec for t in REGISTRY.values()]
-# Yaan − graph tools (9.8, R1-7): the same loop with search and reading only.
+# Yaan − graph tools: the same loop with search and reading only.
 SEARCH_ONLY = ("search_artifacts", "get_artifact")

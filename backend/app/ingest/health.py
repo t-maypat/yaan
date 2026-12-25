@@ -1,11 +1,11 @@
-"""S10 Graph health. v0 built in Phase 3, extended as stages land.
+"""S10 Graph health report.
 
 Counts per label and edge type, % isolated nodes, % unresolved mentions, quote pass
-rate, duplicate candidates, freshness lag. Spec: docs/CONTEXT.md §9.3 (S10).
+rate, duplicate candidates, freshness lag.
 
-v0 (3.7): nodes per label set, edges per type, isolated nodes, PRs with a status chain,
+v0: nodes per label set, edges per type, isolated nodes, PRs with a status chain,
 and ids held by more than one node (the label-set mistake unique constraints can't catch
-under MERGE, D027). Later phases add their own rows.
+under MERGE).
 """
 
 from typing import Any
@@ -42,7 +42,7 @@ def report(graph: str | None = None) -> dict[str, Any]:
 
 
 def linking(found: list[dict[str, Any]]) -> dict[str, Any]:
-    """S4 totals: mentions found in text and the share left unresolved (6.5)."""
+    """S4 totals: mentions found in text and the share left unresolved."""
     row = found[0] if found else {}
     mentions, unresolved = row.get("mentions") or 0, row.get("unresolved") or 0
     pct = round(100 * unresolved / mentions, 2) if mentions else 0.0

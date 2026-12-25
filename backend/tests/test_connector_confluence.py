@@ -1,6 +1,7 @@
-"""The Confluence connector (D090, experimental) against httpx's mock transport: no network, no
+"""The Confluence connector (experimental) against httpx's mock transport: no network, no
 token. Field names follow the published OpenAPI file (PageBulk, FooterCommentModel,
-CreateFooterCommentModel); the vendor pages give no response example."""
+CreateFooterCommentModel); the vendor pages give no response example.
+"""
 
 import json
 

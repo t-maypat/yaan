@@ -1,4 +1,4 @@
-// upsert_dead_letters.cypher — items a connector couldn't ingest, with the reason and the item itself so `yaan connectors retry` can replay them (H1, D107)
+// upsert_dead_letters.cypher — items a connector couldn't ingest, with the reason and the item itself so `yaan connectors retry` can replay them
 UNWIND $rows AS r
 MERGE (d:DeadLetter {id: r.id})
 SET d.source = r.source,

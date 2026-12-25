@@ -1,5 +1,6 @@
-"""The Slack connector (17.3) against a fake Slack client: no network, no tokens. Payload
-shapes follow Slack's Web API (conversations.list / history, chat.postMessage)."""
+"""The Slack connector against a fake Slack client: no network, no tokens. Payload
+shapes follow Slack's Web API (conversations.list / history, chat.postMessage).
+"""
 
 import pytest
 
@@ -107,7 +108,7 @@ def test_messages_become_live_messages_in_the_channel_they_play(conn):
 
 
 def test_a_channel_the_bot_cant_see_waits_alone_and_says_so(monkeypatch, conn):
-    """D132: one archived or unreadable channel used to stop every Slack channel."""
+    """One archived or unreadable channel used to stop every Slack channel."""
     mapped = conn.conf["channels"]
     conn.conf = {**conn.conf, "channels": {**mapped, "vizforce-dev": "ch-x"}}
     assert len(conn.fetch(0)) == 2  # the readable channel's messages still come in

@@ -1,8 +1,9 @@
-"""The fold's resolution at scale (Phase 21, F3, D129): the indexed matcher gives exactly the
+"""The fold's resolution at scale: the indexed matcher gives exactly the
 answers of the scan it replaced (frozen below as `reference`), and a pass that reuses the last
 pass's stored results gives exactly what a full pass gives, after random additions, late
 events, retractions and forgotten events. Random histories use a small vocabulary, so titles
-collide, tie, share descriptions and fall through every step of the matcher."""
+collide, tie, share descriptions and fall through every step of the matcher.
+"""
 
 import random
 from collections import defaultdict
@@ -17,7 +18,7 @@ WORDS = "cache login export chart sync token oauth upload report the bug incorre
 PEOPLE = ["eid_a", "eid_b", "eid_c", None]
 
 
-# --- the scan the index replaced, frozen (resolve.py before D129) ------------------------------
+# --- the scan the index replaced, frozen as the reference ---------------------------------------
 def reference(events):
     events = sorted(events, key=resolve.order)  # its own sort was stable: the same tie order
     issues, by_product, out, unresolved = {}, defaultdict(list), [], []
@@ -109,7 +110,7 @@ def history(rnd: random.Random, n: int, start: int = 0) -> list[dict]:
 
 
 def with_tickets(rnd: random.Random, found: list[dict]) -> list[dict]:
-    """A tracker's events among them, and chat that names tickets by key (D148)."""
+    """A tracker's events among them, and chat that names tickets by key."""
     key = lambda: f"OPS-{rnd.randint(1, 9)}"  # noqa: E731
     out = []
     for e in found:
@@ -166,7 +167,7 @@ def test_a_pass_that_reuses_stored_results_equals_a_full_pass(kind):
             late = more(history(rnd, rnd.randint(0, 8), start=10_000 * (step + 1) + seed))
             out = {e["id"] for e in retracted + forgotten}
             now = [e for e in now if e["id"] not in out] + late
-            # forget retracts an event and blanks its words (D125): it can't say what it made
+            # forget retracts an event and blanks its words: it can't say what it made
             blanked = [e | {"issue": None, "quote": ""} for e in forgotten]
             prior = resolve.Prior(state, gone=[e for e in retracted + blanked if e["id"] in state])
             again = resolve.resolve(now, {}, prior, strict)

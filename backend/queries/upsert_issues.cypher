@@ -1,4 +1,4 @@
-// upsert_issues.cypher — canonical Issue nodes from extracted reports, keyed by normalized title (S7, D049) or by their tracker's ticket, with what the tracker says of it (D148); status from the fold
+// upsert_issues.cypher — canonical Issue nodes from extracted reports, keyed by normalized title (S7) or by their tracker's ticket, with what the tracker says of it; status from the fold
 UNWIND $rows AS r
 MERGE (i:Issue:Entity {id: r.id})
 SET i.name = r.title, i.title = r.title, i.product_id = r.product_id, i.component = r.component,

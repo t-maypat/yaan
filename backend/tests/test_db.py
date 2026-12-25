@@ -1,7 +1,7 @@
 """app/db.py without a server: query loading, read timeouts, write batching, error mapping.
 
 A fake client stands in for FalkorDB. The same paths against the real server are covered by the
-contract tests (Phase 1.7).
+contract tests.
 """
 
 import pytest
@@ -160,7 +160,7 @@ def test_a_server_timeout_becomes_query_timeout(fake):
 
 
 def test_a_write_at_the_memory_cap_becomes_graph_full(fake, monkeypatch):
-    """At maxmemory FalkorDB refuses every GRAPH.QUERY (redis-py: OutOfMemoryError, D136):
+    """At maxmemory FalkorDB refuses every GRAPH.QUERY (redis-py: OutOfMemoryError):
     a GraphFull the connector loop waits on, not an item's fault."""
     from redis.exceptions import OutOfMemoryError
 

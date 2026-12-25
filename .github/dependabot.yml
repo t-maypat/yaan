@@ -1,6 +1,6 @@
 # Weekly, one pull request per ecosystem. The sign-in proxy and the engines' images had no one
 # watching them: the pinned oauth2-proxy was eight releases behind, with known sign-in bypasses
-# in the options Yaan uses (D147).
+# in the options Yaan uses.
 version: 2
 updates:
   - package-ecosystem: uv

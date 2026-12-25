@@ -1,4 +1,4 @@
-// link_context_urls.cypher — the loaded PRs, docs and links a new artifact's urls name: the live linker's context, looked up per artifact instead of read from a growing log (D113)
+// link_context_urls.cypher — the loaded PRs, docs and links a new artifact's urls name: the live linker's context, looked up per artifact instead of read from a growing log
 UNWIND $urls AS u
 MATCH (a:Artifact {url: u})
 WHERE a.kind IN ['pr', 'doc', 'link']

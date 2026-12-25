@@ -1,8 +1,8 @@
-"""Sliding-window rate limits, shared by the API, the MCP server and the Slack bot (D081, D124).
+"""Sliding-window rate limits, shared by the API, the MCP server and the Slack bot.
 
 A limit is per key: the signed-in person where there is one, else the client's address, so a
 team behind one office address or one TLS proxy doesn't share a single budget. In memory: one
-process. Several API replicas need a shared store (the review's Phase 3).
+process. Several API replicas would need a shared store.
 """
 
 import threading
@@ -47,8 +47,8 @@ class Busy(RuntimeError):
 
 
 # The API's answer slots and its limit for everyone together (main.py). `/ask` checks them
-# itself; the MCP endpoint of the same process shares them (D153): it had only a person's own
-# limits, so a few agents asking at once could take every worker thread and the day's budget.
+# itself, and the MCP endpoint of the same process shares them, so a few agents asking at once
+# can't take every worker thread and the day's budget.
 _shared: tuple[threading.BoundedSemaphore, RateLimiter] | None = None
 
 

@@ -1,7 +1,8 @@
-"""What leaves the API, to whom (D147). The December review found two side doors past the
+"""What leaves the API, to whom. The December review found two side doors past the
 permission filter (`/entity`, the evidence graph), a way to sign in as someone else behind the
 bundled proxy, leavers who kept their access, and Slack guests answered as staff. No database:
-the graph's rows are faked; the filter, the routes, the agent loop and sign-in are the real ones."""
+the graph's rows are faked; the filter, the routes, the agent loop and sign-in are the real ones.
+"""
 
 import base64
 import inspect

@@ -1,4 +1,4 @@
-// derived_count.cypher — how many derived nodes a product has (claims, issues, extracted decisions), one row each: the fold trusts its memory of the last write only when the count is what it left (22.7, D142)
+// derived_count.cypher — how many derived nodes a product has (claims, issues, extracted decisions), one row each: the fold trusts its memory of the last write only when the count is what it left
 MATCH (c:Claim {product_id: $product_id})
 RETURN count(c) AS n
 LIMIT 1

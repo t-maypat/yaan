@@ -1,4 +1,4 @@
-"""Slack connector (17.3, D073-D074). Socket Mode, so nothing needs a public URL.
+"""Slack connector. Socket Mode, so nothing needs a public URL.
 
 In: the messages of the channels `connectors.yaml` maps (e.g. #vizforce-bugs plays VizForce's
 bug-davidgarcia channel) become live messages in that channel: S1-S8 + the Sentinel.
@@ -7,14 +7,14 @@ Slack message they correct. The bot (`SlackBot`) answers `@yaan <question>` in t
 Yaan's checked citations, and posts each new alert as a card with Approve and Dismiss buttons
 that record the verdict as a decision (sentinel/approve.respond), as the Inbox does.
 
-Who may read what (H1, D109): in org mode each round also reads which mapped channels are
+Who may read what: in org mode each round also reads which mapped channels are
 private and who is in them, so Yaan shows a private channel only to its members. An answer
 posted in a channel uses only what everyone there may read; a direct message to the bot gets
 an answer from everything the asker may read. A guest, or someone from another company (Slack
-Connect), is not staff (D147): in a channel they can read, an answer uses only that channel's own
+Connect), is not staff: in a channel they can read, an answer uses only that channel's own
 messages, and the bot doesn't answer their direct messages.
 
-Threads, edits and deletions (F1, F7, D126). `conversations.history` returns only top-level
+Threads, edits and deletions. `conversations.history` returns only top-level
 messages created since the cursor, so the poll alone never saw a thread reply, a later edit or
 a deletion. The socket hears all of them: the bot queues each one (`hear`), and the next round
 (woken at once) takes them in: a reply as a message of its thread, an edit through the live
@@ -52,16 +52,16 @@ SKIP_SUBTYPES = {
 LINK = re.compile(r"<(https?://[^|>]+)(?:\|([^>]+))?>")
 MENTION = re.compile(r"<@([A-Z0-9]+)(?:\|[^>]+)?>")
 SEEDED = "[synthetic demo · as "  # a bot post counts only when it opens with a persona label
-SWEEP_DAYS = 14  # how far back the reconciliation sweep compares Slack with the graph (D126)
+SWEEP_DAYS = 14  # how far back the reconciliation sweep compares Slack with the graph
 HEARD_SUBTYPES = {None, "thread_broadcast", "file_share", "me_message", "message_changed",
                   "message_deleted"}  # fmt: skip
 
-# Socket events (D126): what the bot heard in the channels it is in, for the connector loop's
+# Socket events: what the bot heard in the channels it is in, for the connector loop's
 # next round. Bounded: past it the oldest go, and the sweep finds them.
 _heard: deque[dict[str, Any]] = deque(maxlen=10_000)
 _heard_lock = threading.Lock()
 
-# Polling cost (D132): with the socket connected, new messages arrive as events, so the history
+# Polling cost: with the socket connected, new messages arrive as events, so the history
 # read is a safety net every HISTORY_EVERY_MS, and channel access (the list, private members) is
 # read every ACCESS_EVERY_MS or as soon as Slack says a membership or channel changed.
 HISTORY_EVERY_MS = 300_000
@@ -111,7 +111,7 @@ def iso(ms: int) -> str:
 
 class SlackConnector:
     name = "slack"
-    # what it brings in and sends out: the README's connector table must say exactly this (D128)
+    # what it brings in and sends out: the README's connector table must say exactly this
     reads = ("messages", "thread replies", "edits and deletions", "`@yaan` questions")
     writes = ("cited answers", "alerts", "Approve / Dismiss")
 
@@ -122,13 +122,13 @@ class SlackConnector:
         self._channels: dict[str, str] | None = None
         self._private: set[str] = set()  # names of the private channels among _channels
         self._team_url: str | None = None
-        self.problems: list[str] = []  # channels that wait this round; the rest go on (D132)
+        self.problems: list[str] = []  # channels that wait this round; the rest go on
         self._access_ms: int | None = None  # when channel access was last read
         self._polled_ms: int | None = None  # when history was last read
         self._names: dict[str, str | None] = {}  # org mode: Slack user id -> display name
-        self._emails: dict[str, str | None] = {}  # and the email on its profile (D130)
+        self._emails: dict[str, str | None] = {}  # and the email on its profile
         self._bots: set[str] = set()  # accounts users.info says are bots
-        self._own: tuple[int, set[str], set[str]] | None = None  # when read, staff, bots (D147)
+        self._own: tuple[int, set[str], set[str]] | None = None  # when read, staff, bots
         self._outside: dict[str, tuple[int, bool]] = {}  # channel -> when read, has outsiders
 
     # --- reading ---------------------------------------------------------------------------
@@ -168,9 +168,9 @@ class SlackConnector:
                 _live["access_changed"] = True  # try again next round
                 raise
             self._access_ms = now
-        items = self.heard()  # messages, replies, edits and deletions the socket heard (D126)
+        items = self.heard()  # messages, replies, edits and deletions the socket heard
         if _live["socket"] and self._polled_ms and now - self._polled_ms < HISTORY_EVERY_MS:
-            return items  # the socket brings them; the history read is the safety net (D132)
+            return items  # the socket has the new ones; reading history is a fallback
         # with the socket, from the last read (a minute's overlap): the socket's items may have
         # moved the cursor past a message it missed. Without it, history is all: the cursor.
         oldest = since_ms
@@ -205,7 +205,7 @@ class SlackConnector:
 
     def sync_access(self) -> dict[str, int]:
         """Org mode: each mapped channel's privacy, and a private one's members, from Slack
-        into the graph (D109). A private Slack channel must feed a Yaan channel of its own:
+        into the graph. A private Slack channel must feed a Yaan channel of its own:
         merged with another, its messages would be shown to the other channel's readers."""
         from app import org
 
@@ -217,7 +217,7 @@ class SlackConnector:
         for target, names in sorted(by_target.items()):
             if unseen := [n for n in names if n not in ids]:
                 # never guess "public" for a channel we can't see (it may have turned private),
-                # nor keep what it was: unknown, so hidden, until the bot sees it again (D132)
+                # nor keep what it was: unknown, so hidden, until the bot sees it again
                 rows.append({"id": target, "visibility": "unknown"})
                 self.problems.append(f"the bot can't see #{unseen[0]}: /invite @yaan there")
                 continue
@@ -319,7 +319,7 @@ class SlackConnector:
         """The person a Slack account is; in org mode with its profile name (one users.info
         call per account, cached), so a person met here is registered under a real name."""
         name = self.user_name(user) if user and not base.is_demo() else None
-        email = self._emails.get(user or "")  # verified by Slack: finds them across tools (D130)
+        email = self._emails.get(user or "")  # verified by Slack: finds them across tools
         return self.maps.person("slack", user, text, name=name, email=email)
 
     def user_name(self, user: str) -> str | None:
@@ -346,7 +346,7 @@ class SlackConnector:
         created = ts_ms(m["ts"])
         edited = (m.get("edited") or {}).get("ts")
         thread = m.get("thread_ts")
-        # a reply names its thread's root: its conversation, read with it (D126)
+        # a reply names its thread's root: its conversation, read with it
         root = base.synthetic_id("msg", "slack", f"{cid}-{thread}") if thread != m["ts"] else None
         a = Artifact(
             id=base.synthetic_id("msg", "slack", f"{cid}-{m['ts']}"),
@@ -397,7 +397,7 @@ class SlackConnector:
             return []
         try:
             return self._items(events)
-        except Exception:  # nothing heard is lost to a failed round: the next one retries
+        except Exception:  # put the events back, so the next round retries them
             with _heard_lock:
                 _heard.extendleft(reversed(events))
             raise
@@ -434,7 +434,7 @@ class SlackConnector:
         return out
 
     def sweep(self, days: float | None = None) -> list[Item]:
-        """The reconciliation sweep (D126): what the socket missed while Yaan was down. Over
+        """The reconciliation sweep: what the socket missed while Yaan was down. Over
         the last `days` (connectors.yaml `sweep_days`, default 14), per mapped channel: every
         message and reply Slack holds, against what the graph holds from that channel. New or
         changed ones come back as items; ones the graph holds that Slack doesn't, as
@@ -500,10 +500,10 @@ class SlackConnector:
     # --- writing ---------------------------------------------------------------------------
     def post(self, action: dict[str, Any], resolve: render.Resolve | None = None) -> str | None:
         """Notifications go to the alerts channel; a correction of a Slack message goes into
-        its thread. Anything else belongs to another tool. Rendered as Block Kit (D083)."""
+        its thread. Anything else belongs to another tool. Rendered as Block Kit."""
         target = action.get("target_id") or ""
         resolve = resolve or self.link
-        # the action's id rides along as message metadata, so a retry finds it (D110)
+        # the action's id rides along as message metadata, so a retry finds it
         meta = {"event_type": "yaan_action", "event_payload": {"action_id": action["id"]}}
         if action["kind"] == "notify_owner":
             channel = self.alerts_channel()
@@ -654,15 +654,15 @@ class SlackBot:
         self.app = App(token=bot_token)
         self.app_token, self.graph, self.on_message = app_token, graph, on_message
         self.connector = SlackConnector(self.app.client, graph)
-        # each Slack user's questions, as /ask counts a signed-in person's (D124)
+        # each Slack user's questions, as /ask counts a signed-in person's
         self.per_minute, self.per_day = limits.person_limits()
         # Links to sources in other tools; the runner sets one over every connector.
         self.resolve: render.Resolve = self.connector.link
         self.app.event("app_mention")(self._mention)
         self.app.event("message")(self._message)
-        for name in ACCESS_EVENTS:  # who may read a channel changed: re-read it now (D132)
+        for name in ACCESS_EVENTS:  # who may read a channel changed: re-read it now
             self.app.event(name)(self._access_changed)
-        # lore_*: buttons on cards posted before the rename (D144)
+        # lore_*: buttons on cards posted before the rename
         for prefix in ("yaan", "lore"):
             self.app.action(f"{prefix}_approve")(self._verdict("approved"))
             self.app.action(f"{prefix}_dismiss")(self._verdict("dismissed"))
@@ -676,7 +676,7 @@ class SlackBot:
 
     def _access_changed(self, event: dict[str, Any]) -> None:
         access_changed(event)
-        self.connector.forget_access()  # a guest may have joined a channel (D147)
+        self.connector.forget_access()  # a guest may have joined a channel
         self.on_message()  # the next round reads it
 
     def _permalink(self, artifact_id: str) -> str | None:
@@ -700,7 +700,7 @@ class SlackBot:
         return None
 
     def payer(self, user: str | None) -> str | None:
-        """Whose daily budget an answer counts against: the asker, in org mode (D124)."""
+        """Whose daily budget an answer counts against: the asker, in org mode."""
         return self.connector.who(user) if user and not base.is_demo() else None
 
     def _mention(self, event: dict[str, Any], say: Callable[..., Any]) -> None:
@@ -717,7 +717,7 @@ class SlackBot:
             return
         try:
             # Posted in the channel, so it may use only what everyone there can read, not
-            # what the asker alone may (D109); a DM to the bot answers from all of that.
+            # what the asker alone may; a DM to the bot answers from all of that.
             cid = event.get("channel") or ""
             channel = self.connector.yaan_channel(cid)
             outside = self.connector.outsiders(cid) or self.connector.outsider(event.get("user"))
@@ -734,7 +734,7 @@ class SlackBot:
             audit.safely(  # posted in the channel: everyone there was shown it
                 lambda: audit.answered(self.graph, out, asker, "slack-channel", channel=channel)
             )
-        except Exception as e:  # shown in the thread, never a made-up answer
+        except Exception as e:  # show the error in the thread
             say(text=f"I couldn't answer: {type(e).__name__}: {e}", thread_ts=thread)
             return
         text = answer_text({**out, "hidden_sources": 0}, self._permalink)
@@ -745,7 +745,7 @@ class SlackBot:
         say(text=text, thread_ts=thread, unfurl_links=False)
 
     def _direct(self, event: dict[str, Any], say: Callable[..., Any]) -> None:
-        """A direct message to the bot: answered from everything the asker may read (W7)."""
+        """A direct message to the bot: answered from everything the asker may read."""
         from app.agent import loop
 
         question = MENTION.sub("", event.get("text") or "").strip()
@@ -767,7 +767,7 @@ class SlackBot:
                 payer=self.payer(event.get("user")),
             )
             audit.safely(lambda: audit.answered(self.graph, out, viewer, "slack-dm"))
-        except Exception as e:  # shown to the asker, never a made-up answer
+        except Exception as e:  # show the error to the asker
             say(text=f"I couldn't answer: {type(e).__name__}: {e}")
             return
         say(text=answer_text(out, self._permalink), unfurl_links=False)
@@ -777,7 +777,7 @@ class SlackBot:
             if say is not None and not event.get("bot_id") and not event.get("subtype"):
                 self._direct(event, say)
             return
-        if hear(event):  # a message, reply, edit or deletion: the loop takes it now (D126)
+        if hear(event):  # a message, reply, edit or deletion: the loop takes it now
             self.on_message()
 
     def _verdict(self, verdict: str) -> Callable[..., None]:
@@ -802,7 +802,7 @@ class SlackBot:
             except Exception as e:
                 note = f"Couldn't record it: {e}"
             alert = next((a for a in _alerts(self.graph) if a["id"] == alert_id), {"id": alert_id})
-            alert = base.public_alert(alert, self.graph)  # the card stays as open as it was
+            alert = base.public_alert(alert, self.graph)  # only what the whole company may read
             blocks = (
                 alert_blocks(alert, decided=note, resolve=self.resolve)
                 if "summary" in alert

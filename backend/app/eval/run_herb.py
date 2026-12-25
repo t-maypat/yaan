@@ -1,4 +1,4 @@
-"""Run a system (baseline | yaan | yaan-search) over a split's HERB questions. Phase 5.
+"""Run a system (baseline | yaan | yaan-search) over a split's HERB questions.
 
 Per run, eval/runs/<run_id>/ (gitignored) gets:
 - answers.jsonl: one row per question: the answer, abstain flag, citations, retrieved ids,
@@ -9,7 +9,7 @@ Per run, eval/runs/<run_id>/ (gitignored) gets:
 - meta.json: system, split, products, models.
 Questions load only through the held-out guard (app.eval.split). Retrieval runs in this
 thread (the graph client and the embedder stay single-threaded); the LLM step runs in a
-small thread pool. Spec: docs/CONTEXT.md §7.
+small thread pool.
 """
 
 import json
@@ -42,7 +42,7 @@ def get_system(name: str) -> System:
             prepare=lambda q, product: baseline_rag.retrieve(q, product_id=product),
             respond=baseline_rag.answer_from,
         )
-    if name == "baseline-meta":  # the baseline plus a directory of who and where (D103)
+    if name == "baseline-meta":  # the baseline plus a directory of who and where
         from app.eval import baseline_rag
 
         return System(
@@ -60,7 +60,7 @@ def get_system(name: str) -> System:
             prepare=lambda q, product: product,
             respond=lambda q, product: loop.answer(q, product_id=product),
         )
-    if name == "yaan-search":  # Yaan − graph tools (9.8, R1-7): search and reading only
+    if name == "yaan-search":  # Yaan − graph tools: search and reading only
         from app.agent import loop, tools
 
         return System(
@@ -77,7 +77,7 @@ def get_system(name: str) -> System:
 def questions(split: str = "dev", products: list[str] | None = None) -> list[dict[str, Any]]:
     """The split's questions as rows with a stable id: <product>:ans:<i> / <product>:unans:<i>.
 
-    `drift` is the hand-labeled HERB-Drift set on the dev products (13.1, eval/drift_set.json):
+    `drift` is the hand-labeled HERB-Drift set on the dev products (eval/drift_set.json):
     one row per item, kind "drift", with the item itself as the ground truth."""
     if split == "drift":
         items = json.loads((get_settings().eval_dir / "drift_set.json").read_text("utf-8"))
@@ -96,7 +96,7 @@ def questions(split: str = "dev", products: list[str] | None = None) -> list[dic
     if split not in ("dev", "test"):
         raise ValueError(f"unknown split {split!r}: dev, drift or test")
     # test: the held-out products, readable only inside split.heldout_run() (the logged final
-    # run, 13.3); load_questions refuses them anywhere else (rule 3)
+    # run); load_questions refuses them anywhere else (rule 3)
     rows = []
     for product in products or read_split()[split]:
         q = load_questions(product)
@@ -140,7 +140,7 @@ def run(
     ids: list[str] | None = None,
 ) -> Path:
     """Answer every question and write the run folder. Returns its path. `ids` limits it to
-    those questions (a targeted check after a fix, 9.8); an unknown id is an error."""
+    those questions (a targeted check after a fix); an unknown id is an error."""
     sys_ = get_system(system)
     rows = questions(split, products)
     if ids is not None:

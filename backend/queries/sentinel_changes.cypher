@@ -1,4 +1,4 @@
-// sentinel_changes.cypher — the decision changes the Sentinel judges (11.1): every extracted supersession (old and new value, subject, evidence quote, decider) and every claim that CONFLICTS_WITH an active decision (§9.4 rule 5)
+// sentinel_changes.cypher — the decision changes the Sentinel judges: every extracted supersession (old and new value, subject, evidence quote, decider) and every claim that CONFLICTS_WITH an active decision
 MATCH (n:Decision)-[:SUPERSEDES]->(o:Decision)
 WHERE n.origin = 'extracted'
 MATCH (n)-[:AFFECTS]->(s)

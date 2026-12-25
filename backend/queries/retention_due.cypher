@@ -1,4 +1,4 @@
-// retention_due.cypher — items a tool's retention has passed: ids under its prefixes, older than the cutoff, oldest first (22.5, D138)
+// retention_due.cypher — items a tool's retention has passed: ids under its prefixes, older than the cutoff, oldest first
 MATCH (a:Artifact)
 WHERE a.ts_ms < $before_ms
 WITH a

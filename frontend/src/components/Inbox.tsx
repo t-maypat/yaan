@@ -23,7 +23,7 @@ import { KIND_WORDS, plural, when } from "../words";
 import { EvidenceGraph } from "./EvidenceGraph";
 import { authors, useArtifact } from "./useArtifact";
 
-// The Sentinel's Inbox (12.5): alerts from the rule table, each with its blast radius, the drafted
+// The Sentinel's Inbox: alerts from the rule table, each with its blast radius, the drafted
 // follow-ups and one place to approve or dismiss. The live demo sits on top: it sends a labeled
 // synthetic message through the pipeline and opens the alert it raises.
 
@@ -36,7 +36,7 @@ const ALERT_WORDS: Record<Alert["kind"], string> = {
   bus_factor: "Bus factor of one",
   outside_group: "Decided outside the working group",
 };
-// Alerts about a person rather than a change: computed from the expertise layer (11.5, D062).
+// Alerts about a person rather than a change: computed from the expertise layer.
 const isPersonAlert = (a: Alert) => a.kind === "key_person" || a.kind === "bus_factor";
 const STATUS_WORDS: Record<Alert["status"], string> = {
   open: "Needs a response",
@@ -91,7 +91,7 @@ export function Inbox({ onCount }: { onCount: (open: number) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("open");
   const [selected, setSelected] = useState<string | null>(null);
-  const [demo, setDemo] = useState(true); // false in org mode: no demo messages to send (D097)
+  const [demo, setDemo] = useState(true); // false in org mode: no demo messages to send
   const demoLoaded = useCallback((injections: number) => setDemo(injections > 0), []);
 
   const reload = useCallback(
@@ -275,7 +275,7 @@ function LiveDemo({
       });
   };
 
-  // No injections to offer: org mode (D097), where the graph is a team's own data, not the demo.
+  // No injections to offer: org mode, where the graph is a team's own data, not the demo.
   if (items && items.length === 0) return null;
 
   return (
@@ -455,7 +455,7 @@ function radiusGraph(alert: Alert, rows: RadiusRow[]): Subgraph {
   return { nodes: [...nodes.values()], edges: [...edges.values()] };
 }
 
-// Earlier decisions of the same kind on similar issues or PRs (PRECEDENT_FOR by similarity, D066).
+// Earlier decisions of the same kind on similar issues or PRs (PRECEDENT_FOR by similarity).
 function Precedents({ detail }: { detail: AlertDetail }) {
   return (
     <section aria-labelledby="h-precedents" className="mt-10">
@@ -583,7 +583,7 @@ function Respond({ detail, actions, onDone }: { detail: AlertDetail; actions: Ac
   const people = radius.people;
   const lead = people.find((p) => /lead|manager|vp/i.test(p.role ?? "")) ?? people[0];
   const [person, setPerson] = useState(lead?.id ?? "");
-  // Signed in (org mode, D100), you respond as yourself: the API takes the person from the
+  // Signed in (org mode), you respond as yourself: the API takes the person from the
   // sign-in and the picker goes. The demo keeps it, a labeled persona switch.
   const [me, setMe] = useState<Me | null>(null);
   useEffect(() => {

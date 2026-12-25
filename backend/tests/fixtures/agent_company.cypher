@@ -1,4 +1,4 @@
-// agent_company.cypher — invented fixture for the agent's slice-A tools (9.0): two namesakes, a document shared then revised, a meeting about it, a customer report, internal and external PRs, a link shared in two products, a message with no title or url (A19), and the extracted layer (slice B): an issue reported then resolved, and a PR the team agreed not to merge (A20 shape)
+// agent_company.cypher — invented fixture for the agent's tools: two namesakes, a document shared then revised, a meeting about it, a customer report, internal and external PRs, a link shared in two products, a message with no title or url (A19), and the extracted layer (slice B): an issue reported then resolved, and a PR the team agreed not to merge (A20 shape)
 CREATE
   (widget:Product:Entity {id: 'Widget', name: 'Widget', current_name: 'Widget', aliases: ['wdAI']}),
   (gadget:Product:Entity {id: 'Gadget', name: 'Gadget', current_name: 'Gadget', aliases: []}),

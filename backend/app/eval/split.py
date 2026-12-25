@@ -1,9 +1,9 @@
-"""Dev/test product split and the held-out guard. Built in Phase 2.
+"""Dev/test product split and the held-out guard.
 
 Writes eval/split.json (seed, dev, test, rest). Loading questions for a test product raises
-unless the logged final held-out run is active. Spec: docs/CONTEXT.md §6.5.
+unless the logged final held-out run is active.
 
-Dev products are picked by a fixed rule (D017, task H6): rank all 30 products on change
+Dev products are picked by a fixed rule (task H6): rank all 30 products on change
 signals counted from PRs and Slack only, and take the top 3. `rank_products` reads files
 through herb_loader.read_artifacts, so no question is ever loaded for the ranking.
 """
@@ -44,7 +44,7 @@ RULE = (
 
 
 def product_signals(artifacts: dict[str, list[dict[str, Any]]]) -> dict[str, int]:
-    """Counts of the four D017 change signals in one product's artifacts."""
+    """Counts of the four change signals in RULE in one product's artifacts."""
     prs = artifacts["prs"]
     return {
         "pr_closed_unmerged": sum(
@@ -62,7 +62,7 @@ def product_signals(artifacts: dict[str, list[dict[str, Any]]]) -> dict[str, int
 
 
 def rank_products(herb: Path | None = None) -> list[dict[str, Any]]:
-    """Every product with its signal counts and score, best first (D017)."""
+    """Every product with its signal counts and score, best first."""
     rows = [
         {"product": path.stem, **product_signals(read_artifacts(path))}
         for path in product_files(herb or herb_dir())
@@ -90,7 +90,7 @@ def write_ranking(rows: list[dict[str, Any]], path: Path | None = None) -> Path:
     return path
 
 
-# --- 2.3 The split (D025) -------------------------------------------------------------
+# --- the split -----------------------------------------------------------------
 TEST_COUNT = 7
 # Taken from the pinned dataset commit, so nobody picks the seed and it can't be re-rolled
 # for a friendlier test set.
@@ -125,7 +125,7 @@ def make_split(path: Path | None = None, herb: Path | None = None) -> tuple[dict
         fixed = json.loads(path.read_text(encoding="utf-8"))
         if {k: fixed.get(k) for k in drawn} != drawn:
             raise RuntimeError(
-                f"{path} differs from the draw for seed {SEED}: the split is fixed (D025). "
+                f"{path} differs from the draw for seed {SEED}: the split is fixed.  "
                 "Find out what changed instead of rewriting it."
             )
         return fixed, False
@@ -141,7 +141,7 @@ def read_split(path: Path | None = None) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-# --- 2.4 The held-out guard ---------------------------------------------------------------
+# --- the held-out guard -------------------------------------------------------------------
 class HeldOutError(PermissionError):
     """Questions of a product that isn't open to us right now."""
 
@@ -154,7 +154,7 @@ def heldout_run(system: str, note: str = "", log: Path | None = None) -> Iterato
     """The final held-out run: the only place test products' questions load.
 
     Appends a line to eval/heldout_runs.log *before* anything is read, so every opening of
-    the test set leaves a committed trace (CONTEXT §6.5; Phase 13).
+    the test set leaves a committed trace.
     """
     log = log or eval_path("heldout_runs.log")
     stamp = datetime.now(UTC).isoformat(timespec="seconds")
@@ -179,7 +179,7 @@ def load_questions(
         if not _HELDOUT_ACTIVE.get():
             raise HeldOutError(
                 f"{product} is a held-out test product: its questions load only inside "
-                "heldout_run(), the logged final run (Phase 13)."
+                "heldout_run(), the logged final run."
             )
     elif product not in split["dev"]:
         raise HeldOutError(f"{product} is neither a dev nor a test product in the split")

@@ -1,12 +1,10 @@
-"""S9 Derived layers. WORKS_ON built in Phase 8.0 (R1-2); the rest in Phase 10.
+"""S9 Derived layers: WORKS_ON, expertise (areas, KNOWS, truck factor), COLLAB and communities,
+Company-USES-Product and PRECEDENT_FOR.
 
 WORKS_ON is computed inside FalkorDB in one statement: for every product, team and stage,
 the first and last time a member of the team authored one of the product's artifacts. The
 stage is the channel's (planning / dev / support), else the artifact kind (pr, doc,
 meeting). The authority policy and the Sentinel's blast radius read it.
-Still to come (Phase 10): KNOWS (degree-of-authorship + recency), COLLAB,
-Company-USES-Product, PRECEDENT_FOR, truck factor.
-Spec: docs/CONTEXT.md §9.3 (S9), §9.7.
 """
 
 import time
@@ -25,7 +23,7 @@ def works_on(graph: str | None = None, min_artifacts: int = MIN_ARTIFACTS) -> di
 
 
 EXPERTISE_ORDER = ("upsert_areas", "link_in_area_issue", "link_in_area_pr", "upsert_knows")
-# The periodic job's whole-graph reads (D112, D115): a cap that fails loudly far past the
+# The periodic job's whole-graph reads: a cap that fails loudly far past the
 # planned size, never one that cuts a result, and the server's longest read timeout.
 READ_LIMIT = 1_000_000
 READ_TIMEOUT_MS = 120_000
@@ -33,15 +31,15 @@ READ_TIMEOUT_MS = 120_000
 
 def run_stamp() -> int:
     """A rebuild's mark on what it writes, so it can then remove only what an earlier rebuild
-    left: the layer is replaced in place, never emptied first (D112)."""
+    left: the layer is replaced in place, never emptied first."""
     return time.time_ns() // 1000
 
 
 def expertise(graph: str | None = None) -> dict:
-    """Phase 10.0-10.3 (D059): rebuild Areas, IN_AREA and KNOWS, and set each product's truck
+    """Rebuild Areas, IN_AREA and KNOWS, and set each product's truck
     factor. Idempotent: the expertise layer is rewritten from the graph, then whatever the
-    rebuild didn't write is removed (D112: readers never see it empty). In org mode only from
-    what the whole company may read (D131): who knows an area is shown to everyone, so work
+    rebuild didn't write is removed (readers never see it empty). In org mode only from
+    what the whole company may read: who knows an area is shown to everyone, so work
     seen only in a private channel or repository must not make someone its expert."""
     from app import org
     from app.ingest import expertise as ex
@@ -119,7 +117,7 @@ OPEN_BATCH = 5_000  # ids per visibility lookup
 
 
 def conversations(messages: list[dict]) -> list[dict]:
-    """Org mode's conversation of each message (D127), where HERB has a conversation key in its
+    """Org mode's conversation of each message, where HERB has a conversation key in its
     ids: a thread (its root and its replies), else a session, the channel's top-level messages
     with no gap over SESSION_GAP_MS, at most SESSION_MAX_MS long. Read as one conversation per
     channel, a team's whole history made everyone in a channel a clique."""
@@ -146,7 +144,7 @@ def conversations(messages: list[dict]) -> list[dict]:
 
 
 def people_only(rows: list[dict], graph: str | None) -> list[dict]:
-    """Without what programs did (org.bots, D152): their rows go, and a pull request one of them
+    """Without what programs did (org.bots): their rows go, and a pull request one of them
     opened keeps its row (people reviewed it) with no author."""
     from app import org
 
@@ -158,7 +156,7 @@ def people_only(rows: list[dict], graph: str | None) -> list[dict]:
 def open_to_everyone(rows: list[dict], key: str, graph: str | None) -> list[dict]:
     """The rows whose item (`key`) the whole company may read (agent/access.py). Org mode's
     COLLAB is built from these only: a tie's counts carry no artifact id, so redaction can't
-    hide them, and a tie from a private channel would tell anyone who talks there (D127)."""
+    hide them, and a tie from a private channel would tell anyone who talks there."""
     from app.agent import access
 
     scope = access.Access.audience(None, graph)
@@ -172,7 +170,7 @@ def open_to_everyone(rows: list[dict], key: str, graph: str | None) -> list[dict
 def collab_weights(
     meetings: list[dict], messages: list[dict], prs: list[dict], reviews: list[dict]
 ) -> dict[tuple[str, str], dict]:
-    """Pair weights (a < b) from three signals (10.1, D060): each review links reviewer and PR
+    """Pair weights (a < b) from three signals: each review links reviewer and PR
     author (1 per review); each meeting with n attendees adds 1/(n-1) per pair; so does each
     Slack conversation (channel + HERB's conversation key) with n writers."""
     from collections import defaultdict
@@ -187,7 +185,7 @@ def collab_weights(
             out[key(r)].add(r[member])
         return out
 
-    def conversation(r: dict) -> Any:  # org mode's (D127), else HERB's key in the id
+    def conversation(r: dict) -> Any:  # org mode's, else HERB's key in the id
         herb = (r["channel_id"], r["message_id"].removeprefix("msg:").split("-", 1)[0])
         return r.get("conversation") or herb
 
@@ -220,7 +218,7 @@ def collab(graph: str | None = None, min_w: float = COLLAB_MIN_W) -> dict:
     def read(name: str) -> list[dict]:
         return db.run_all(name, {}, cap=READ_LIMIT, graph=graph, timeout_ms=READ_TIMEOUT_MS)
 
-    if org.active():  # a team's own data: real conversations, open sources only (D127)
+    if org.active():  # a team's own data: real conversations, open sources only
         open_ = lambda name, key: people_only(open_to_everyone(read(name), key, graph), graph)  # noqa: E731
         pairs = collab_weights(
             open_("collab_meetings", "meeting_id"),
@@ -258,7 +256,7 @@ MIN_COMMUNITY = 3  # CDLP leaves people with no strong tie in a group of their o
 
 
 def communities(graph: str | None = None) -> dict:
-    """10.4 (D064): FalkorDB's label propagation over COLLAB gives working groups; each group
+    """FalkorDB's label propagation over COLLAB gives working groups; each group
     of >= MIN_COMMUNITY people becomes a Community node with its org-chart team mix, so the
     graph shows where real collaboration crosses team lines. Betweenness scores are stored on
     Person (the bridges between groups). Run after `collab`."""
@@ -311,17 +309,17 @@ def communities(graph: str | None = None) -> dict:
     return {"report": report, "communities": sizes, "bridges": scores[:3]}
 
 
-PRECEDENT_MIN_SIM = 0.80  # bge-small cosine; ~the top tenth of same-kind pairs on dev (D066)
+PRECEDENT_MIN_SIM = 0.80  # bge-small cosine; ~the top tenth of same-kind pairs on dev
 PRECEDENTS_PER_DECISION = 3
 
 
 def precedents(graph: str | None = None, min_sim: float = PRECEDENT_MIN_SIM) -> dict:
-    """10.6 (D066): for each extracted decision (reports excluded), up to 3 earlier decisions of
+    """For each extracted decision (reports excluded), up to 3 earlier decisions of
     the same kind and value in the same product, about a different issue or PR whose title and
     description are similar (local embeddings, cosine >= min_sim), become
     (earlier)-[:PRECEDENT_FOR {basis: 'similar_subject', similarity}]->(later).
 
-    Compared within each (kind, value, product) group as matrix products, in blocks (D112):
+    Compared within each (kind, value, product) group as matrix products, in blocks:
     the pairwise loop it replaces grew with the square of all decisions, in Python."""
     from app.ingest import chunk_embed
 
@@ -384,8 +382,8 @@ def similar_earlier(
 
 
 def uses(graph: str | None = None) -> dict:
-    """10.6 (D066): Company-USES-Product from the issues their customers reported, rebuilt in
-    place: written first, then the edges this run didn't write go (D112)."""
+    """Company-USES-Product from the issues their customers reported, rebuilt in
+    place: written first, then the edges this run didn't write go."""
     run = run_stamp()
     report = {
         "derive_uses": {

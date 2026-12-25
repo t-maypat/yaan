@@ -1,4 +1,4 @@
-"""Outgoing messages, rendered for each tool (D083).
+"""Outgoing messages, rendered for each tool.
 
 A drafted Action stays stored as plain text that cites artifact ids, word for word: that's the
 audit trail the Inbox shows and the validator checks. Only at send time does each tool get it in
@@ -49,7 +49,7 @@ FOOTER = "Sent by Yaan after a person approved it. Every quote is checked word f
 
 def marker(action: dict[str, Any]) -> str:
     """What every post of an approved action carries, so sending it again can first look for
-    it: a retry after a timeout, a crash or a half-failed round never posts twice (D110)."""
+    it: a retry after a timeout, a crash or a half-failed round never posts twice."""
     return f"yaan-action:{action['id']}"
 
 

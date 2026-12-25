@@ -1,7 +1,8 @@
-"""Org mode's collaboration graph (F4, D127): conversations are threads or sessions, not whole
+"""Org mode's collaboration graph: conversations are threads or sessions, not whole
 channels; COLLAB comes only from what everyone may read; people.yaml's teams are the org chart;
 the hourly job builds COLLAB, PageRank, communities and WORKS_ON. The last tests run on a real
-graph (events are given, so no LLM)."""
+graph (events are given, so no LLM).
+"""
 
 import pytest
 
@@ -184,8 +185,8 @@ def test_the_demo_never_runs_the_org_job(monkeypatch):
 
 
 def test_org_mode_expertise_comes_from_what_everyone_may_read(team):
-    """D131 (F10): who knows an area is shown to everyone, so a fix seen only in a private
-    channel must not make its author an expert there (collaboration already works so, D127)."""
+    """Who knows an area is shown to everyone, so a fix seen only in a private
+    channel must not make its author an expert there (collaboration already works so)."""
     from app.ingest import derive
 
     g, ids, people = team

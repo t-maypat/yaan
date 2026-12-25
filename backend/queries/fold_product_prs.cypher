@@ -1,4 +1,4 @@
-// fold_product_prs.cypher — a product's pull requests with author and reviewers: PR references resolve to them and the policy reads them (the fold's context, D101)
+// fold_product_prs.cypher — a product's pull requests with author and reviewers: PR references resolve to them and the policy reads them (the fold's context)
 MATCH (:Product {id: $product_id})<-[:IN_PRODUCT]-(pr:PR)
 OPTIONAL MATCH (au:Person)-[:AUTHORED]->(pr)
 WITH pr, au

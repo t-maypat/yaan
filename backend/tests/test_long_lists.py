@@ -1,5 +1,6 @@
-"""Lists longer than an answer can hold (D149): the newest that match the question, every match
-counted, and only over what the asker may see. A complete list is as it always was."""
+"""Lists longer than an answer can hold: the newest that match the question, every match
+counted, and only over what the asker may see. A complete list is as it always was.
+"""
 
 import json
 

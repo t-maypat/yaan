@@ -1,4 +1,4 @@
-// erase_person_alerts.cypher — alerts and drafts that name an erased person: their id goes, and their name and @-mention become placeholders (F2, D125)
+// erase_person_alerts.cypher — alerts and drafts that name an erased person: their id goes, and their name and @-mention become placeholders
 MATCH (a:Alert)
 WHERE a.actor_id = $id OR a.quote CONTAINS $mention OR a.summary CONTAINS $name
 SET a.actor_id = CASE WHEN a.actor_id = $id THEN null ELSE a.actor_id END,

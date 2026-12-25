@@ -1,22 +1,22 @@
-"""FastAPI app. Endpoints follow docs/CONTEXT.md §9.9.
+"""The FastAPI app: the API, the MCP endpoint and the built web UI.
 
-Phase 12 step 1 (R1-8): `/ask` streams the agent's fixed event sequence as Server-Sent
-Events: `tool_call`, `tool_result` (one pair per tool), `answer`, `citations`, `subgraph`,
-then `done`, or `error` if the agent fails (fail loudly: no canned fallback answer).
+`/ask` streams the agent's fixed event sequence as Server-Sent Events: `tool_call`,
+`tool_result` (one pair per tool), `answer`, `citations`, `subgraph`, then `done`, or `error` if
+the agent fails (fail loudly: no canned fallback answer).
 
-Phase 17.1: `/mcp` serves Yaan's read-only tools (and `ask`) over streamable HTTP to any MCP
-client (app/mcp_server.py); stdio is `yaan mcp`.
+`/mcp` serves Yaan's read-only tools (and `ask`) over streamable HTTP to any MCP client
+(app/mcp_server.py); stdio is `yaan mcp`.
 
-R2 W4: `/ask` takes `as_of_ms` (the Timeline's slider re-asks for the state at a moment);
-`/decision/{id}/lineage`, `/entity/{id}`, `/graph/health` and `/eval/latest` serve the
-Timeline, the entity panel and the Graph Health and Eval pages (12.1, 12.4, 12.6).
+`/ask` takes `as_of_ms` (the Timeline's slider re-asks for the state at a moment);
+`/decision/{id}/lineage`, `/entity/{id}`, `/graph/health` and `/eval/latest` serve the Timeline,
+the entity panel and the Graph Health and Eval pages.
 
-Step 2 (with Phase 11): the Inbox (`/alerts`, `/alerts/detail`, `/alerts/approve`,
-`/alerts/dismiss`) and the live demo (`/demo/injections`, `/demo/inject/{name}`, `/demo/reset`;
-`/ingest/artifact` behind a secret header). Everything reads and writes `YAAN_API_GRAPH`
-(`lore_demo`, a copy of `lore_herb`), so Ask sees what the demo injects; writes refuse the
-main graph (live.demo_graph). Public demo writes are limited to the labeled files in
-exports/inject/, rate-limited per IP and serialized by one lock (D058).
+The Inbox (`/alerts`, `/alerts/detail`, `/alerts/approve`, `/alerts/dismiss`) and the live demo
+(`/demo/injections`, `/demo/inject/{name}`, `/demo/reset`; `/ingest/artifact` behind a secret
+header). Everything reads and writes `YAAN_API_GRAPH` (`lore_demo`, a copy of `lore_herb`), so
+Ask sees what the demo injects; writes refuse the main graph (live.demo_graph). Public demo
+writes are limited to the labeled files in exports/inject/, rate-limited per IP and serialized
+by one lock.
 """
 
 import hashlib
@@ -43,7 +43,7 @@ from app import __version__, audit, auth, db, limits, mcp_server, obs
 from app.config import REPO_ROOT, get_settings
 from app.limits import RateLimiter, person_limits
 
-mcp_http = mcp_server.HttpEndpoint()  # /mcp (17.1): Yaan's tools for any MCP client
+mcp_http = mcp_server.HttpEndpoint()  # /mcp: Yaan's tools for any MCP client
 
 
 @asynccontextmanager
@@ -54,7 +54,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 def finish_stuck_responses() -> None:
-    """Approvals a stopped API left half-written are finished at start (D110). The API still
+    """Approvals a stopped API left half-written are finished at start. The API still
     starts if FalkorDB isn't there yet: /health says so, and the worker retries every round."""
     from app.sentinel import approve
 
@@ -73,18 +73,18 @@ ASK_PER_MINUTE = 6  # per IP when nobody is signed in; the daily spend caps are 
 STREAM_POLL_S = 0.5  # /ask checks this often whether the browser is still listening
 
 _s = get_settings()
-# Anonymous askers (the demo) are counted per IP; a signed-in person on their own (D124), so an
+# Anonymous askers (the demo) are counted per IP; a signed-in person on their own, so an
 # office behind one address, or everyone behind one TLS proxy, doesn't share one budget.
 ask_limiter = RateLimiter(ASK_PER_MINUTE)
 ask_daily_limiter = RateLimiter(_s.yaan_ask_per_ip_per_day, window=86_400)
 ask_person_limiter, ask_person_daily_limiter = person_limits()
-# D081: guards for a public deployment, where an agent swarm can come from many IPs at once.
+# guards for a public deployment, where an agent swarm can come from many IPs at once.
 ask_global_limiter = RateLimiter(_s.yaan_ask_global_per_minute)  # one key for everyone
 ask_slots = threading.BoundedSemaphore(_s.yaan_ask_concurrency)
 limits.share(ask_slots, ask_global_limiter)  # the /mcp endpoint's `ask` takes the same slots
 request_limiter = RateLimiter(_s.yaan_requests_per_ip_per_minute)
 person_request_limiter = RateLimiter(_s.yaan_requests_per_person_per_minute)
-# The routes that read or write the graph (D100). /ingest/artifact has its own secret; /health
+# The routes that read or write the graph. /ingest/artifact has its own secret; /health
 # and the built UI's files are public, and the UI signs in when an API call answers 401.
 API_PREFIXES = (
     "/ask",
@@ -107,7 +107,7 @@ LIMITED_PREFIXES = (*API_PREFIXES, "/auth", "/ingest", "/hooks", "/metrics")
 
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-# The web UI's own files and nothing else (H2, D111): no inline script (the theme script is a
+# The web UI's own files and nothing else: no inline script (the theme script is a
 # file), no frames, no plugins, no posting forms to other sites. Styles may be inline: React
 # and the graph view set element styles.
 SECURITY_HEADERS = {
@@ -127,8 +127,8 @@ async def identify(request: Request, call_next):
     """Who is asking (app/auth.py), then their request budget. The principal is what every
     route below reads, never the body. The budget is the person's own when they signed in,
     else their address's, and a failed sign-in counts against the address, so guessing tokens
-    is limited too (D124). A browser session (cookie) may change something only with the
-    X-Yaan-CSRF header (D111)."""
+    is limited too. A browser session (cookie) may change something only with the
+    X-Yaan-CSRF header."""
     request.state.principal = None
     path = request.url.path
     who = how = refused = None
@@ -181,7 +181,7 @@ REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")  # a caller's id is kept only
 @app.middleware("http")
 async def observe(request: Request, call_next):
     """Outermost (added last): a request id on the response and in every log line it causes,
-    then one access line and the request counters (22.4). Routes are labelled by their
+    then one access line and the request counters. Routes are labelled by their
     template (`/artifact/{id}`), so the counters stay a fixed set; paths without a route (the
     UI's files) count as `static`. Logged: the path, never its query string or a body."""
     given = request.headers.get("x-request-id") or ""
@@ -210,7 +210,7 @@ async def observe(request: Request, call_next):
 
 @app.post("/auth/session")
 def open_session(request: Request, response: Response) -> dict:
-    """The web UI's sign-in (D111): the token, sent once as a bearer header, becomes an
+    """The web UI's sign-in: the token, sent once as a bearer header, becomes an
     HttpOnly session cookie, so no page script ever holds it."""
     if auth.mode() != "token":
         raise HTTPException(404, f"sign-in sessions are for YAAN_AUTH=token, not {auth.mode()!r}")
@@ -241,7 +241,7 @@ def close_session(response: Response) -> dict:
 
 DEMO_PER_MINUTE = 6  # per IP: injections, resets, approvals and dismissals
 demo_limiter = RateLimiter(DEMO_PER_MINUTE)
-# a signed-in person working through their Inbox isn't a visitor resetting a public demo (D150)
+# a signed-in person working through their Inbox isn't a visitor resetting a public demo
 person_write_limiter = RateLimiter(60)
 demo_lock = threading.Lock()  # one demo write at a time: a fold rebuild must not interleave
 INJECT_DIR = REPO_ROOT / "exports" / "inject"
@@ -262,7 +262,7 @@ def principal(request: Request) -> str | None:
 
 def as_principal(request: Request, given: str | None, what: str) -> str | None:
     """The person a request acts as: the signed-in one. Naming someone else is refused; in
-    the demo (no sign-in) the body's choice stands, a labeled persona switch (D100)."""
+    the demo (no sign-in) the body's choice stands, a labeled persona switch."""
     who = principal(request)
     if who is None:
         return given
@@ -272,7 +272,7 @@ def as_principal(request: Request, given: str | None, what: str) -> str | None:
 
 
 def admin_only(request: Request) -> str | None:
-    """The ops routes (D133): graph health, the eval, dead letters, tokens, spend (query texts
+    """The ops routes: graph health, the eval, dead letters, tokens, spend (query texts
     stay open: "Show the Cypher" is every reader's, and the queries are public).
     Everyone may with no sign-in (the demo); else only people.yaml's `admin: true`."""
     who = principal(request)
@@ -283,7 +283,7 @@ def admin_only(request: Request) -> str | None:
 
 def for_viewer(request: Request, value: dict) -> dict:
     """`value` as the signed-in person may see it (agent/access.py); unchanged in the demo.
-    What they were shown goes into the audit log (22.5)."""
+    What they were shown goes into the audit log."""
     from app.agent import access
 
     who = principal(request)
@@ -295,14 +295,14 @@ def for_viewer(request: Request, value: dict) -> dict:
 
 
 def refresh_derived(target: str) -> None:
-    """The derived layer, at most every few minutes after a live write (D112). The write the
+    """The derived layer, at most every few minutes after a live write. The write the
     request made has already happened, so a failure here is logged, never turned into an
     error for it: the next write or the worker's next round tries again."""
     from app.sentinel import live
 
     try:
         live.derive_if_due(target)
-        live.algorithms_if_due(target)  # org mode's collaboration graph, hourly (D127)
+        live.algorithms_if_due(target)  # org mode's collaboration graph, hourly
     except Exception as e:
         obs.event("api", f"the derived layer wasn't refreshed: {type(e).__name__}: {e}",
                   logging.WARNING, graph=target)  # fmt: skip
@@ -312,7 +312,7 @@ def demo_write(request: Request, work):
     """Run one demo write: rate-limited, serialized, and refused on the main graph."""
     from app.sentinel import approve, live
 
-    # per person when signed in (a team behind one proxy shares an address, D111), else per IP
+    # per person when signed in (a team behind one proxy shares an address), else per IP
     who = principal(request)
     limit = person_write_limiter if who else demo_limiter
     if not limit.allow(who or client_ip(request)):
@@ -336,9 +336,9 @@ MAX_MS = 4_102_444_800_000  # 2100-01-01: epoch ms beyond this is a unit mistake
 class AskRequest(BaseModel):
     question: str = Field(min_length=3, max_length=500)
     product_id: str | None = Field(default=None, max_length=100)
-    # the Timeline's as-of slider (12.4): answer for the state at this moment (UTC epoch ms)
+    # the Timeline's as-of slider: answer for the state at this moment (UTC epoch ms)
     as_of_ms: int | None = Field(default=None, ge=0, le=MAX_MS)
-    # W7: answer as this person (an employee id); sources they can't see are hidden
+    # answer as this person (an employee id); sources they can't see are hidden
     viewer_id: str | None = Field(default=None, pattern=r"^eid_[0-9a-f]{8}(?:[0-9a-f]{8})?$")
 
 
@@ -353,10 +353,10 @@ def ask(body: AskRequest, request: Request) -> StreamingResponse:
 
     who = principal(request)
     viewer = as_principal(request, body.viewer_id, "the viewer")
-    # The slot first: a request turned away as busy doesn't use up the asker's limits (D098).
+    # The slot first: a request turned away as busy doesn't use up the asker's limits.
     if not ask_slots.acquire(blocking=False):
         raise HTTPException(503, "Yaan is busy answering; try again shortly", {"Retry-After": "10"})
-    # a signed-in person's own limits; an anonymous asker's address's (D124)
+    # a signed-in person's own limits; an anonymous asker's address's
     key = who or client_ip(request)
     minute, day = (ask_person_limiter, ask_person_daily_limiter)
     if not who:
@@ -388,7 +388,7 @@ def ask(body: AskRequest, request: Request) -> StreamingResponse:
                 payer=who,
             )
             audit.safely(lambda: audit.answered(graph(), out, who, "web"))
-        except Exception as e:  # shown to the viewer as an error event, never a fake answer
+        except Exception as e:  # sent to the viewer as an error event
             events.put(("error", {"error": type(e).__name__, "message": str(e)[:500]}))
         finally:
             ask_slots.release()
@@ -404,7 +404,7 @@ def ask(body: AskRequest, request: Request) -> StreamingResponse:
 async def relay(events: queue.Queue, cancel: threading.Event, request) -> AsyncIterator[str]:
     """The agent's events as SSE until it finishes (None). When the browser goes away, either
     the server closes this generator or the poll sees the disconnect; both reach `finally`,
-    which tells the agent to stop before its next model turn (D098)."""
+    which tells the agent to stop before its next model turn."""
     try:
         while True:
             try:
@@ -427,7 +427,7 @@ def artifact(artifact_id: str, request: Request) -> dict:
     from app.agent import tools
 
     out = for_viewer(request, tools.get_artifact(artifact_id, graph()))
-    if "error" in out or out.get("hidden_by_permissions"):  # hidden reads as absent
+    if "error" in out or out.get("hidden_by_permissions"):  # report a hidden item as not found
         raise HTTPException(404, out.get("error") or f"no artifact with id {artifact_id!r}")
     return out
 
@@ -437,7 +437,7 @@ def decision_lineage(
     subject_id: str, request: Request, as_of_ms: int | None = Query(default=None, ge=0, le=MAX_MS)
 ) -> dict:
     """How an issue's or PR's state changed, who decided each step and why (agent tool 6),
-    for the Timeline (12.4). The product comes from the subject itself."""
+    for the Timeline. The product comes from the subject itself."""
     from app.agent import tools
 
     if not subject_id.startswith(("iss:", "pr:")):
@@ -460,7 +460,7 @@ def decision_belief(
     known_at_ms: int | None = Query(default=None, ge=0, le=MAX_MS),
 ) -> dict:
     """What Yaan believed about an issue or PR at `known_at_ms` (transaction time; None =
-    now): the fold replayed over the events it had learned by then (D101). The Timeline's
+    now): the fold replayed over the events it had learned by then. The Timeline's
     `as_of_ms` is event time; this is when Yaan knew it."""
     from app.ingest import fold
 
@@ -506,8 +506,8 @@ def entity(
 
 @app.get("/graph/health")
 def graph_health(request: Request) -> dict:
-    """The Graph Health page (12.6): node and edge counts, isolated nodes, PR chains,
-    duplicate ids, unresolved mentions (Phase 3 health report) on the API's graph."""
+    """The Graph Health page: node and edge counts, isolated nodes, PR chains,
+    duplicate ids, unresolved mentions, on the API's graph."""
     from app.ingest import health
 
     admin_only(request)
@@ -516,7 +516,7 @@ def graph_health(request: Request) -> dict:
 
 @app.get("/eval/latest")
 def eval_latest(request: Request) -> dict:
-    """The Eval page (12.6): the newest results per system (eval/results/*.json), their
+    """The Eval page: the newest results per system (eval/results/*.json), their
     HERB-Drift rows, the who_knows benchmark and HERB's published reference row."""
     from app.eval import report
 
@@ -534,13 +534,13 @@ def eval_latest(request: Request) -> dict:
 @app.get("/products")
 def products() -> dict:
     """The products in the graph with their codenames, for the UI's product picker, and the
-    data mode: in org mode the UI leaves out what belongs to the HERB demo (D097)."""
+    data mode: in org mode the UI leaves out what belongs to the HERB demo."""
     from app import org
 
     try:
         rows = db.run("list_products", {"limit": 100}, graph=graph()).rows
-    except db.QueryError:  # before `yaan seed` or `yaan init` there is no graph: not an error,
-        if db.exists(graph()):  # but the page that says what to do next (D151)
+    except db.QueryError:  # no graph yet, before `yaan seed` or `yaan init`: not an error,
+        if db.exists(graph()):  # but the page that says what to do next
             raise
         rows = []
     mode = "org" if org.active() else "demo"
@@ -549,7 +549,7 @@ def products() -> dict:
 
 @app.get("/me")
 def me(request: Request) -> dict:
-    """How this API identifies people and who is signed in (D100): the UI hides its persona
+    """How this API identifies people and who is signed in: the UI hides its persona
     and responder pickers when the answer is a person."""
     from app import org
 
@@ -573,22 +573,22 @@ class TokenRevoke(BaseModel):
 
 @app.get("/admin/overview")
 def admin_overview(request: Request) -> dict:
-    """What an admin checks (D133): the worker and why it waits, the graph's memory and disk
-    (D136), dead letters (without their items), sign-in tokens (without secrets), today's
+    """What an admin checks: the worker and why it waits, the graph's memory and disk,
+dead letters (without their items), sign-in tokens (without secrets), today's
     spend, and people met but not listed."""
     from app import llm, org
     from app.connectors import runner, truth
 
     admin_only(request)
     g = graph()
-    try:  # the graph's memory against its cap and how it persists (22.3)
+    try:  # the graph's memory against its cap and how it persists
         store = db.storage()
         store["warning"] = db.memory_warning(store)
     except Exception as e:  # the rest of the page still helps when INFO fails
         store = {"error": f"{type(e).__name__}: {e}"[:200]}
     return {
         "worker": runner.worker_health(g),
-        "check": truth.last(g),  # the graph against the tools themselves (D154)
+        "check": truth.last(g),  # the graph against the tools themselves
         "storage": store,
         "dead_letters": runner.dead_letters(g),
         "tokens": auth.listing(),
@@ -606,7 +606,7 @@ def admin_audit(
     item: Annotated[str | None, Query(max_length=300)] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
 ) -> dict:
-    """The access audit log (22.5), newest first: who was shown which items, through what."""
+    """The access audit log, newest first: who was shown which items, through what."""
     admin_only(request)
     return {"lines": audit.read(graph(), viewer=person, item=item, limit=limit)}
 
@@ -637,7 +637,7 @@ def admin_revoke(body: TokenRevoke, request: Request) -> dict:
 
 class AlertResponse(BaseModel):
     alert_id: str = Field(min_length=1, max_length=300)
-    # who responds: the signed-in person; named here only in the demo (D100)
+    # who responds: the signed-in person; named here only in the demo
     person_id: str | None = Field(default=None, min_length=1, max_length=100)
     note: str | None = Field(default=None, max_length=500)
     action_ids: list[str] | None = Field(default=None, max_length=50)
@@ -649,7 +649,7 @@ class AlertResponse(BaseModel):
 
 @app.get("/alerts")
 def alerts(request: Request, status: str | None = None, product_id: str | None = None) -> dict:
-    """The Inbox: Sentinel alerts, newest change first (11.1)."""
+    """The Inbox: Sentinel alerts, newest change first."""
     from app.sentinel import engine
 
     rows = engine.list_alerts(status, product_id, graph=graph())
@@ -659,7 +659,7 @@ def alerts(request: Request, status: str | None = None, product_id: str | None =
 
 @app.get("/alerts/detail")
 def alert_detail(id: str, request: Request) -> dict:
-    """One alert with its blast radius (11.2) and drafted actions (11.3)."""
+    """One alert with its blast radius and drafted actions."""
     from app.sentinel import blast_radius, engine
 
     found = for_viewer(request, {"alerts": engine.list_alerts(graph=graph(), alert_id=id, limit=1)})
@@ -692,7 +692,7 @@ def alert_detail(id: str, request: Request) -> dict:
 @app.post("/alerts/approve")
 def alert_approve(body: AlertResponse, request: Request) -> dict:
     """Approve an alert's drafts (all, or `action_ids`) as the signed-in person, or in the
-    demo as `person_id` (11.4, D100)."""
+    demo as `person_id`."""
     from app.sentinel import approve
 
     person = responder(request, body)
@@ -713,7 +713,7 @@ def alert_approve(body: AlertResponse, request: Request) -> dict:
 @app.post("/alerts/dismiss")
 def alert_dismiss(body: AlertResponse, request: Request) -> dict:
     """Dismiss an alert as the signed-in person (or the demo's `person_id`); recorded as a
-    decision too (11.4)."""
+    decision too."""
     from app.sentinel import approve
 
     person = responder(request, body)
@@ -739,8 +739,8 @@ def injection(name: str) -> dict:
 
 @app.get("/demo/injections")
 def demo_injections() -> dict:
-    """The labeled synthetic messages the demo can inject (exports/inject/, 11.7); none in
-    org mode, where the graph holds a team's own data (D097)."""
+    """The labeled synthetic messages the demo can inject (exports/inject/); none in
+    org mode, where the graph holds a team's own data."""
     from app import org
     from app.sentinel import live
 
@@ -750,7 +750,7 @@ def demo_injections() -> dict:
         path.stem: json.loads(path.read_text(encoding="utf-8"))
         for path in sorted(INJECT_DIR.glob("*.json"))
     }
-    done = live.present_ids(graph(), [m["id"] for m in msgs.values()])  # the graph says (D101)
+    done = live.present_ids(graph(), [m["id"] for m in msgs.values()])  # the graph says
     out = [{"name": name, **msg, "injected": msg["id"] in done} for name, msg in msgs.items()]
     return {"graph": graph(), "injections": out}
 
@@ -777,7 +777,7 @@ def demo_reset(request: Request) -> dict:
 
 @app.post("/ingest/artifact")
 def ingest_artifact(msg: dict[str, Any], request: Request) -> dict:
-    """Ingest any message live (11.6). Needs YAAN_INGEST_SECRET in the X-Yaan-Secret header,
+    """Ingest any message live. Needs YAAN_INGEST_SECRET in the X-Yaan-Secret header,
     since arbitrary text costs an LLM call; ids start `msg:synthetic-` in the demo (any id in
     org mode)."""
     from app.sentinel import live
@@ -785,7 +785,7 @@ def ingest_artifact(msg: dict[str, Any], request: Request) -> dict:
     secret = get_settings().yaan_ingest_secret
     if not secret:
         raise HTTPException(503, "live ingestion is off: set YAAN_INGEST_SECRET")
-    # X-Lore-Secret: a sender set up before the rename (D144)
+    # X-Lore-Secret: a sender set up before the rename
     given = request.headers.get("x-yaan-secret") or request.headers.get("x-lore-secret") or ""
     if not hmac.compare_digest(given.encode("utf-8"), secret.encode("utf-8")):
         raise HTTPException(401, "wrong or missing X-Yaan-Secret")
@@ -802,7 +802,7 @@ def query_text(name: str) -> dict:
         raise HTTPException(404, str(e)) from e
 
 
-# A webhook only wakes the worker (D132): Yaan still reads what changed from the tool's API, so
+# A webhook only wakes the worker: Yaan still reads what changed from the tool's API, so
 # the payload is never trusted. Its HMAC (`sha256=<hex>` of the body) is checked anyway, so
 # nobody else can make the worker poll.
 HOOK_SIGNATURES = {"github": "x-hub-signature-256", "jira": "x-hub-signature"}
@@ -852,7 +852,7 @@ METRIC_HELP = {
 
 @app.get("/metrics")
 def metrics(request: Request) -> Response:
-    """Prometheus text (22.4): what this process counted, plus the graph's memory and disk,
+    """Prometheus text: what this process counted, plus the graph's memory and disk,
     today's spend, and the connector worker's counters from its heartbeat. For admins, or a
     scraper sending YAAN_METRICS_TOKEN as a bearer token (not a person's token)."""
     from app import llm
@@ -882,7 +882,7 @@ def metrics(request: Request) -> Response:
         if st["cap_bytes"]:
             out.append(("yaan_graph_memory_cap_bytes", {}, st["cap_bytes"]))
         out.append(("yaan_dead_letters", {}, len(runner.dead_letters(g))))
-    except Exception:  # FalkorDB down: said by this gauge, and /health
+    except Exception:  # FalkorDB is down: this gauge and /health report it
         out.append(("yaan_falkordb_up", {}, 0))
     spend = llm.spending()
     out += [
@@ -918,20 +918,20 @@ def metrics(request: Request) -> Response:
 
 @app.get("/health")
 def health(response: Response) -> dict[str, str]:
-    """200 when FalkorDB answers the reader's PING, else 503 (Phase 1.9).
+    """200 when FalkorDB answers the reader's PING, else 503.
 
-    Uptime checks (Phase 15) watch this. The error names only its type, not connection details.
+    Uptime checks watch this. The error names only its type, not connection details.
     """
     from app.connectors import runner
 
-    # the connector worker's heartbeat (D108): reported, not a reason to stop serving answers
+    # the connector worker's heartbeat: reported, not a reason to stop serving answers
     beat = runner.worker_health(graph())
     worker = beat["status"]
-    if beat.get("why"):  # say why rounds wait (e.g. the spend cap pausing extraction, D124)
+    if beat.get("why"):  # say why rounds wait (e.g. the spend cap pausing extraction)
         worker = f"{worker}: {beat['why']}"[:200]
-    elif beat.get("working"):  # a long round, e.g. a tool's first read (D150)
+    elif beat.get("working"):  # a long round, e.g. a tool's first read
         worker = f"{worker}, working: {beat['working']}"[:200]
-    elif beat.get("warning"):  # e.g. a slow fold (review F3, D128)
+    elif beat.get("warning"):  # e.g. a slow fold
         worker = f"{worker}, warning: {beat['warning']}"[:200]
     try:
         db.client(readonly=True).connection.ping()
@@ -943,7 +943,7 @@ def health(response: Response) -> dict[str, str]:
             "falkordb": type(e).__name__,
             "worker": worker,
         }
-    try:  # near the memory cap answers still work, writes soon won't (22.3): said, still 200
+    try:  # near the memory cap answers still work but writes soon won't: warn, still 200
         memory = db.memory_warning() or "ok"
     except Exception as e:  # INFO refused or odd: reported, not a reason to stop serving
         memory = f"unknown: {type(e).__name__}"
@@ -956,7 +956,7 @@ def health(response: Response) -> dict[str, str]:
     }
 
 
-# The built web UI (the Docker image, R2 W6). Mounted last, so every API route above wins; in
+# The built web UI (the Docker image). Mounted last, so every API route above wins; in
 # development Vite serves the UI and proxies the API instead.
 DIST = REPO_ROOT / "frontend" / "dist"
 if DIST.is_dir():

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { type ChainState, type GraphNode, getLineage, type Lineage, type LineageSubject } from "../api";
 import { when } from "../words";
 
-// The decision Timeline (12.4): the chain of states of an issue or pull request in the evidence,
+// The decision Timeline: the chain of states of an issue or pull request in the evidence,
 // each holding from one moment until the next replaced it (validity windows, guide 08). The slider
 // picks a moment, marks the state in force then, and re-asks the question as of that moment.
 

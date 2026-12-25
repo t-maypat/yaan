@@ -1,4 +1,4 @@
-"""S2 structural load (Phase 3) and health v0, on the invented fixtures.
+"""S2 structural load and health v0, on the invented fixtures.
 
 fixtures/herb_product.json (product "Widget") and fixtures/herb_metadata/ are written by
 hand in HERB's verified shape; no HERB content is copied. Pure row-building tests run

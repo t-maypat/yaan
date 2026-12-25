@@ -1,4 +1,4 @@
-// upsert_links.cypher — shared link artifacts, one per address (D023)
+// upsert_links.cypher — shared link artifacts, one per address
 UNWIND $rows AS r
 MERGE (a:Artifact:Link {id: r.id})
 ON CREATE SET a.observed_ms = r.observed_ms

@@ -1,13 +1,13 @@
-"""Our own baseline: hybrid RAG. Built in Phase 4.
+"""Our own baseline: hybrid RAG.
 
 FalkorDB full-text + vector over the same chunks, top-k = 20, the same answer model,
-no graph tools. Spec: docs/CONTEXT.md §7.1.
+no graph tools.
 
 The answer comes back as structured output (answer, numbered citations with verbatim
 quotes, abstain flag). Citations are then checked in code: the artifact must be one the
 search returned, and the quote must appear in that chunk's text (llm.quote_in). Failed
-citations are reported, never silently kept. Artifact text is fenced as data (§9.6
-prompt-injection hygiene).
+citations are reported, never silently kept. Artifact text is fenced as data (prompt-injection
+hygiene).
 """
 
 import re
@@ -52,7 +52,7 @@ def fence(text: str) -> str:
 
 def context_block(results: list[dict[str, Any]]) -> str:
     """Artifacts with their metadata, as HERB's RAG documents carry it: author and
-    participant employee ids, date, title, link (D036)."""
+    participant employee ids, date, title, link."""
     return "\n\n".join(
         f'<artifact id="{r["artifact_id"]}" kind="{r["kind"]}" date="{r["ts_iso"]}"'
         f' title="{fence(r["title"] or "")}" url="{r.get("url") or ""}"'
@@ -72,7 +72,7 @@ IDS = re.compile(r"\bCUST-\d{3,}\b|\beid_[0-9a-f]{8}\b")
 
 
 def with_directory(results: list[dict[str, Any]], graph: str | None = None) -> list[dict[str, Any]]:
-    """The "metadata as documents" baseline (D103): the retrieved chunks plus one directory
+    """The "metadata as documents" baseline: the retrieved chunks plus one directory
     document naming every customer and person they mention, with each customer's company and
     each person's role. Search-only systems scored 0 on Customer questions because a report
     names CUST-0026 and only HERB's metadata, which only the graph joined, says where that

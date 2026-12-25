@@ -1,5 +1,6 @@
-"""The MCP server (17.1): the agent's registry as MCP tools, `ask`, and the /mcp endpoint.
-An in-process MCP client runs the real protocol against the fixture graph of agent_company."""
+"""The MCP server: the agent's registry as MCP tools, `ask`, and the /mcp endpoint.
+An in-process MCP client runs the real protocol against the fixture graph of agent_company.
+"""
 
 import json
 from pathlib import Path
@@ -55,7 +56,7 @@ def test_the_tools_are_the_agents_minus_raw_cypher_plus_ask(monkeypatch):
 
 def test_a_call_that_breaks_its_schema_is_a_tool_error_not_a_crash():
     # MCP clients aren't held to strict schemas: a missing or mistyped argument used to reach
-    # the handler as a KeyError or a ValueError (D098)
+    # the handler as a KeyError or a ValueError
     with pytest.raises(loop.ToolError, match="who_knows: 'topic' is a required property"):
         mcp_server.run("who_knows", {"product_id": None}, "g")
     with pytest.raises(loop.ToolError, match="metric: 'most_bugs' is not one of"):
@@ -131,7 +132,7 @@ def test_mcp_errors_are_tool_errors_the_client_can_fix(company):
 
 @pytest.mark.db
 def test_a_signed_in_mcp_client_sees_only_what_its_person_may(company, tmp_path, monkeypatch):
-    """D100: over HTTP the tools run for the token's person, redacted like the agent's own."""
+    """Over HTTP the tools run for the token's person, redacted like the agent's own."""
     from app import auth
     from app.agent import access
 
@@ -165,7 +166,7 @@ def test_a_signed_in_mcp_client_sees_only_what_its_person_may(company, tmp_path,
 
 
 def test_a_signed_in_clients_questions_count_against_their_person(monkeypatch):
-    """D124: MCP asks over HTTP are limited and charged per signed-in person, not shared by
+    """MCP asks over HTTP are limited and charged per signed-in person, not shared by
     every client of the process."""
     from app import limits
 

@@ -1,8 +1,8 @@
-"""FalkorDB contract tests: one test per assumption A1-A17 in docs/decisions.md (Phase 1.7).
+"""FalkorDB contract tests: what the pinned server actually does, where Yaan relies on it.
 
-CONTEXT.md §3.6 was researched against the 4.x docs; these pin what the pinned server (6.0.1)
-actually does. They double as upgrade guards: rerun them whenever FALKORDB_TAG changes, and
-any behavior the code relies on that moved will fail here first, by row number.
+Each behavior has a number, A1 to A23. A comment elsewhere that says "(A17)" means the test here
+with that number. They double as upgrade guards: rerun them whenever FALKORDB_TAG changes, and a
+behavior that moved fails here first.
 """
 
 import json
@@ -80,7 +80,7 @@ def test_a09_label_alternation_is_unsupported(graph):
 
 
 def test_a10_regex_works_on_6_0(graph):
-    # 4.x docs said unsupported; 6.0.1 supports it. Yaan still avoids it (lint ban, D021).
+    # 4.x docs said unsupported; 6.0.1 supports it. Yaan still avoids it (lint ban).
     assert read(graph, "MATCH (p:Person) WHERE p.name =~ 'A.*' RETURN p.name LIMIT 5") == [["Ada"]]
 
 
@@ -307,7 +307,7 @@ def test_a16_merge_with_a_different_label_set_creates_a_duplicate(empty_graph):
 
 
 def test_a18_a_pattern_predicate_then_match_needs_with_between(empty_graph):
-    """Found 13 Oct (D044). On 6.0.1, `WHERE (m)-[:R]->(:L)` directly followed by a MATCH that
+    """Found 13 Oct. On 6.0.1, `WHERE (m)-[:R]->(:L)` directly followed by a MATCH that
     binds a new variable errors ("'c' not defined"); in a larger query (issue_reports, first
     draft) the same shape silently matched every Customer instead of the one mentioned. A WITH
     between the two clauses gives the right answer. If this test fails, the engine changed:
@@ -323,7 +323,7 @@ def test_a18_a_pattern_predicate_then_match_needs_with_between(empty_graph):
 
 
 def test_a19_aggregate_by_node_then_read_properties(empty_graph):
-    """Found 13 Oct (D045). On 6.0.1 this crashes the whole server (panic in reply_compact,
+    """Found 13 Oct. On 6.0.1 this crashes the whole server (panic in reply_compact,
     src/reply.rs:655, "unwrap() on a None value"), so it can't run here:
         CREATE (:A {id: 'x'}), (:A {id: 'y', m1: 1})
         MATCH (a:A {id: 'x'}) RETURN a.id, a.m1, count(a)
@@ -348,7 +348,7 @@ def graph_config(admin, key):
 
 
 def test_a07_data_lives_on_the_volume_and_snapshots_within_60_s(admin):
-    # Survival across down/up and a hard kill was proven by hand (decisions.md A7, D013).
+    # Survival across down/up and a hard kill was checked by hand.
     assert config(admin, "dir") == "/var/lib/falkordb/data"
     assert config(admin, "save") == "60 1"
     assert config(admin, "appendonly") == "no"
@@ -377,7 +377,7 @@ def test_a12_reads_cannot_write_through_either_lock(graph):
 
 
 def test_a13_memory_per_graph(admin, graph):
-    # The real number (dev products, Phase 3.9) is in decisions.md A13; this pins the command.
+    # this pins the command, not a size
     reply = admin.connection.execute_command("GRAPH.MEMORY", "USAGE", graph)
     sizes = dict(zip(reply[::2], reply[1::2], strict=False))
     assert int(sizes["total_graph_sz_mb"]) >= 0
@@ -405,7 +405,7 @@ def test_a17_server_limits(admin, empty_graph):
 
 
 def test_a20_optional_match_where_after_a_collect_drops_every_row(empty_graph):
-    """Found 16 Oct (D050). On 6.0.1, after `OPTIONAL MATCH ... WITH x, collect(...)`, a second
+    """Found 16 Oct. On 6.0.1, after `OPTIONAL MATCH ... WITH x, collect(...)`, a second
     `OPTIONAL MATCH ... WHERE <property test>` matches nothing, though the same clause without
     the earlier collect works (product_prs lost every PR's status chain). Filter inside the
     aggregate instead: collect(CASE WHEN <test> THEN v END), which skips the nulls."""
@@ -424,7 +424,7 @@ def test_a20_optional_match_where_after_a_collect_drops_every_row(empty_graph):
 
 
 def test_a21_two_computed_grouping_keys_give_every_aggregate_the_first_ones_value(empty_graph):
-    """Found 17 Oct (D059). On 6.0.1, when a projection groups by two or more computed keys
+    """Found 17 Oct. On 6.0.1, when a projection groups by two or more computed keys
     (properties, coalesce(...)), every aggregate in it returns the first aggregate's value:
     count(*) and sum(x) both come back as the count. One computed key, or keys projected in a
     WITH first, give the right numbers."""
@@ -446,7 +446,7 @@ def test_a21_two_computed_grouping_keys_give_every_aggregate_the_first_ones_valu
 
 
 def test_a22_a_node_id_filter_below_zero_matches_no_node(empty_graph):
-    """Found 21 Oct (D120). On 6.0.1, `WHERE id(n) > -1` (a literal or a parameter) returns no
+    """Found 21 Oct. On 6.0.1, `WHERE id(n) > -1` (a literal or a parameter) returns no
     node at all, though every node id is >= 0; on relationships the same filter works. Page
     nodes with `id(n) >= $from`, starting at 0."""
     writer(empty_graph).query("CREATE (:A {i: 1})-[:R]->(:A {i: 2})")
@@ -456,7 +456,7 @@ def test_a22_a_node_id_filter_below_zero_matches_no_node(empty_graph):
 
 
 def test_a23_tojson_round_trips_a_nodes_properties(empty_graph):
-    """Verified 23 Oct (D129). `toJSON(properties(n))` returns one JSON string whose parse
+    """Verified 23 Oct. `toJSON(properties(n))` returns one JSON string whose parse
     equals `properties(n)`: escapes, quotes, control characters, emoji, 16-digit integers,
     floats, booleans and lists. The fold reads its events this way: the Python client decodes
     a map value by value, about 5x slower than json.loads of the string."""

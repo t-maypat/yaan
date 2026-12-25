@@ -1,4 +1,4 @@
-// get_alert.cypher — one alert with its facts, and the person who would respond to it (approver), before an approve or dismiss (11.4)
+// get_alert.cypher — one alert with its facts, and the person who would respond to it (approver), before an approve or dismiss
 MATCH (a:Alert {id: $alert_id})
 OPTIONAL MATCH (p:Person {id: $person_id})
 RETURN a.id AS id, a.kind AS kind, a.status AS status, a.change AS change, a.summary AS summary,

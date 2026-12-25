@@ -1,4 +1,4 @@
-"""`yaan backup` and `yaan restore` (22.2, review F16): one file that brings a deployment back.
+"""`yaan backup` and `yaan restore`: one file that brings a deployment back.
 
 A deployment's state is split between the graph and files under data/: sign-in tokens and the
 session key, the people met in the tools, the connector cursors, the synced access lists, the
@@ -24,10 +24,10 @@ it), refuses to replace a graph or files that exist (or to run beside a live wor
 told `force`, RESTOREs the graph as the admin, gives back the lock the backup held, and writes
 the files. Config files are written only where none exists (a mounted, read-only people.yaml
 is the operator's); a differing one is reported. Last, it forgets again whatever was forgotten
-since the backup was made (forget.replay, D153).
+since the backup was made (forget.replay).
 
 DUMP is one Redis command: the server answers nothing else while it serialises (~1 s per
-37 MB measured, D075). Fine to ~1 GB; beyond, schedule it off-hours (22.6 sizes it).
+37 MB measured). Fine to ~1 GB; beyond, schedule it off-hours (22.6 sizes it).
 A backup holds token hashes, the session key and every word Yaan has read: keep it like the
 database itself (written owner-only where the OS supports it).
 """
@@ -50,7 +50,7 @@ GRAPH_DIRS = ("live", "audit")  # data/<dir>/<graph>/, every file but the transi
 TRANSIENT = ("heartbeat.json", "poke.json")
 CONFIG = ("people.yaml", "connectors.yaml", "permissions.yaml")  # relative to the repo root
 LOCK = "derived"  # db.writer_lock's default name
-# DUMP is one command: FalkorDB answers nothing while it serialises. Measured (22.6, D141): a
+# DUMP is one command: FalkorDB answers nothing while it serialises. Measured: a
 # payload is ~31% of used memory (443 MB of 1,415), written at ~21 MB/s on this laptop
 DUMP_RATIO, DUMP_MB_PER_S, DUMP_BLOCK_MAX_S = 0.31, 21.0, 30.0
 
@@ -87,7 +87,7 @@ def _transient(path: Path) -> bool:
 
 def dump_seconds(r) -> float:
     """How long a DUMP would keep FalkorDB from answering, from the server's used memory (an
-    upper bound for one graph): a payload is ~31% of it, serialised at ~21 MB/s (22.6)."""
+    upper bound for one graph): a payload is ~31% of it, serialised at ~21 MB/s."""
     used_mb = r.info("memory")["used_memory"] / 2**20
     return used_mb * DUMP_RATIO / DUMP_MB_PER_S
 
@@ -101,7 +101,7 @@ def backup(
 ) -> dict:
     """Write one backup of `graph` (default: the graph the API serves); returns its manifest.
     `keep`: then delete this graph's oldest backups in the same folder beyond that many.
-    `files_only` (a big graph, D141): the state files, then a fresh background save, so any
+    `files_only` (a big graph): the state files, then a fresh background save, so any
     dump.rdb copied from FalkorDB's volume afterwards is at or ahead of them. A DUMP that would
     block the server past DUMP_BLOCK_MAX_S is refused unless `block_ok`."""
     graph = graph or get_settings().api_graph()
@@ -187,7 +187,7 @@ def fresh_save(r, wait_s: float = 3600) -> str:
                 started = int(time.time())
                 try:
                     r.bgsave()
-                except Exception as e:  # "already in progress": someone else's; wait, then ours
+                except Exception as e:  # "already in progress": wait for that save, then start ours
                     if "progress" not in str(e):
                         raise
                     started = None
@@ -265,7 +265,7 @@ def restore(
         if clash:
             raise BackupError(f"{len(clash)} files differ from the backup ({clash[0]}, …): --force")
     t0 = time.perf_counter()
-    if files_only:  # at or ahead of the files (D141): more nodes than then is expected
+    if files_only:  # at or ahead of the files: more nodes than then is expected
         got = snapshot.counts(r, graph)
     else:
         r.restore(graph, 0, files.pop("graph.dump"), replace=True)
@@ -273,7 +273,7 @@ def restore(
         want = {"nodes": manifest["nodes"], "edges": manifest["edges"]}
         if got != want:
             raise BackupError(f"{graph}: restored {got}, expected {want}")
-        # the lock the backup held while it dumped comes back taken: give it back
+        # the dump was taken while the backup held this lock, so it is restored as held: release it
         db.run("release_lock", {"name": LOCK, "holder": manifest["lock_holder"]}, graph=graph,
                readonly=False)  # fmt: skip
     graph_ms = round((time.perf_counter() - t0) * 1000)
@@ -313,7 +313,7 @@ def restore(
 
 
 def switch_to_aof(wait_s: float = 900) -> dict[str, Any]:
-    """`yaan persistence aof` (22.3, D136): turn on the append-only file on a running server,
+    """`yaan persistence aof`: turn on the append-only file on a running server,
     keeping its data. Starting a server with `--appendonly yes` over a volume that has only a
     snapshot loads NOTHING (verified on 6.0.1: 0 keys, and an empty AOF base written; the next
     snapshot would then overwrite the good one). Switched live, the server first writes an AOF

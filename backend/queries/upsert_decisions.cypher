@@ -1,4 +1,4 @@
-// upsert_decisions.cypher — decision nodes (one per state in a topic's chain); an extracted one carries its product and its creating event's observed_ms, a structural one keeps when it was first seen (D101)
+// upsert_decisions.cypher — decision nodes (one per state in a topic's chain); an extracted one carries its product and its creating event's observed_ms, a structural one keeps when it was first seen
 UNWIND $rows AS r
 MERGE (d:Decision {id: r.id})
 SET d.observed_ms = CASE WHEN r.origin = 'extracted' OR d.observed_ms IS NULL THEN r.observed_ms ELSE d.observed_ms END,

@@ -1,8 +1,9 @@
-"""Who may read GitHub and Jira items, from the tools themselves (Phase 21.5, F10, D131):
+"""Who may read GitHub and Jira items, from the tools themselves:
 `visibility: synced` reads a repository's privacy and collaborators, or a Jira project's
 "Browse projects" holders; a PR is read by its repository's readers, a Jira channel by the
 people who may browse every project feeding it, and anything not yet synced by nobody. No
-network and no database: fake HTTP transports, and the channel write recorded."""
+network and no database: fake HTTP transports, and the channel write recorded.
+"""
 
 import httpx
 import pytest

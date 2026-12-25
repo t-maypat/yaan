@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { type DataMode, getWorker } from "../api";
 
-// The page before there is anything to ask about (D151). It used to show the question box over
+// The page before there is anything to ask about. It used to show the question box over
 // an error from the database; now it says what to run, and App asks again until items are in.
 const GUIDE = "https://yaan-brain.vercel.app/docs";
 const SEED = "./yaan seed --from https://github.com/t-maypat/yaan/releases/latest/download/lore-snapshot.tar.gz";

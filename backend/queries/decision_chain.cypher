@@ -1,4 +1,4 @@
-// decision_chain.cypher — every state in the given decision topics: value, validity window, origin, who decided it, the evidence quotes, the claims behind it with the policy's verdict, refused claims, alerts that flagged it, the responses it caused and similar earlier cases; oldest first (tool 6 decision_lineage, R2)
+// decision_chain.cypher — every state in the given decision topics: value, validity window, origin, who decided it, the evidence quotes, the claims behind it with the policy's verdict, refused claims, alerts that flagged it, the responses it caused and similar earlier cases; oldest first (tool 6 decision_lineage)
 UNWIND $topics AS t
 MATCH (d:Decision {topic: t})
 OPTIONAL MATCH (d)-[:DECIDED_BY]->(p:Person)

@@ -1,6 +1,7 @@
-"""Org mode (D097): Yaan on a team's own tools. The switch, the people directory, ids without the
+"""Org mode: Yaan on a team's own tools. The switch, the people directory, ids without the
 demo label, the guards that keep HERB out of an org graph, and one end-to-end live ingest on a
-real graph (marked db + model; events are given, so no LLM)."""
+real graph (marked db + model; events are given, so no LLM).
+"""
 
 import json
 
@@ -134,7 +135,7 @@ def test_one_account_can_belong_to_one_person(org_mode):
 
 def test_an_unlisted_account_never_inherits_a_listed_persons_id(org_mode):
     """Ids are hashes: a stranger whose account hashes to a listed person's id would otherwise
-    take over their name and role, and so their authority (D098)."""
+    take over their name and role, and so their authority."""
     taken = org.eid_for("slack:U99", org.MET_DIGITS)
     org.PEOPLE_FILE.write_text(
         f"people: [{{name: Lead, id: {taken}, role: Engineering Lead}}]", encoding="utf-8"
@@ -146,7 +147,7 @@ def test_an_unlisted_account_never_inherits_a_listed_persons_id(org_mode):
 
 
 def test_people_met_in_the_tools_get_64_bit_ids_and_listed_ones_keep_theirs(org_mode):
-    """D130 (F9): 8-digit ids collide at about 25% across 50,000 accounts; met people get 16."""
+    """8-digit ids collide at about 25% across 50,000 accounts; met people get 16."""
     met = org.person_id("slack", "U12345")
     assert met == org.eid_for("slack:U12345", 16) and org.EID.match(met) and len(met) == 20
     assert all(len(eid) == 12 for eid in org.roster())  # people.yaml ids never change
@@ -215,7 +216,7 @@ def test_email_domains_can_be_listed_and_must_be_a_list(org_mode):
 
 
 def test_two_accounts_on_one_id_are_refused_and_old_ids_are_kept(org_mode):
-    """D130: a person's row keeps the key that made its id. A second key on the same id is a
+    """A person's row keeps the key that made its id. A second key on the same id is a
     collision and stops loudly; an account registered with an 8-digit id before keeps it."""
     from app import filestate
 
@@ -224,7 +225,7 @@ def test_two_accounts_on_one_id_are_refused_and_old_ids_are_kept(org_mode):
     old = org.eid_for("slack:U7")
     filestate.write(org.directory_file(graph), {
         taken: {"id": taken, "name": "Someone", "key": "slack:U6"},
-        old: {"id": old, "name": "Registered before D130"},
+        old: {"id": old, "name": "Registered by an early version"},
     })  # fmt: skip
     with pytest.raises(org.OrgError, match="slack:U5 and slack:U6 both hash to"):
         org.person_id("slack", "U5")
@@ -258,7 +259,7 @@ def test_declared_channels_need_a_kind_prefix_or_a_declared_kind():
     for bad in ("support", "bug", "eng-bugs"):
         with pytest.raises(org.OrgError, match="must start with bug-, develop- or planning-"):
             org.channel_row(bad, "Acme")
-    # D116: a channel named freely says what it holds; `mixed` is bugs and PR talk together
+    # a channel named freely says what it holds; `mixed` is bugs and PR talk together
     sources = {
         "slack": {"channels": {"backend": {"channel": "backend", "kind": "mixed"}}},
         "jira": {"channel": "tickets", "kind": "bug", "visibility": "everyone"},
@@ -437,7 +438,7 @@ def test_the_api_serves_the_org_graph_and_turns_the_demo_off(org_mode, monkeypat
     from app import auth
 
     anon = TestClient(main.app)
-    assert anon.get("/products").status_code == 401  # a team's data needs sign-in (D100)
+    assert anon.get("/products").status_code == 401  # a team's data needs sign-in
     assert anon.get("/health").status_code in (200, 503)  # but not the uptime check
     client = TestClient(main.app, headers={"Authorization": f"Bearer {auth.issue('eid_0000beef')}"})
     got = client.get("/products").json()
@@ -570,7 +571,7 @@ def test_people_yaml_may_give_an_authority_and_says_what_is_wrong(tmp_path):
 
 
 def test_a_live_message_is_read_with_its_conversation(org_mode, empty_graph, monkeypatch):
-    """D102: org mode runs only the live path, which used to read each message alone. Now the
+    """Org mode runs only the live path, which used to read each message alone. Now the
     model sees the channel's earlier messages, as the batch extraction does, and only what the
     new message states is kept."""
     from app.ingest import extract, verify
@@ -625,7 +626,7 @@ def test_a_live_message_is_read_with_its_conversation(org_mode, empty_graph, mon
 @pytest.mark.db
 @pytest.mark.model
 def test_a_batch_ends_where_one_message_at_a_time_does(org_mode, empty_graph):
-    """D112: a connector round goes in as one batch (one fold, one Sentinel pass). A report, a
+    """A connector round goes in as one batch (one fold, one Sentinel pass). A report, a
     fix and a reopening of one bug, batched on one graph and one by one on another, end in
     the same derived layer and the same regression alert."""
     import uuid
@@ -700,7 +701,7 @@ def test_a_batch_ends_where_one_message_at_a_time_does(org_mode, empty_graph):
 @pytest.mark.db
 @pytest.mark.model
 def test_the_live_linker_finds_what_is_loaded_in_the_graph(org_mode, empty_graph):
-    """D113: no log of every live artifact so far. A message's url finds the PR already in the
+    """No log of every live artifact so far. A message's url finds the PR already in the
     graph and "Revert PR# 1" finds PR 1 of its repository, each by an indexed lookup for that
     artifact. (Codenames: test_linker, an org's products have none.)"""
     org.prepare(empty_graph, MAPS.product, MAPS.sources)
@@ -752,7 +753,7 @@ def test_the_live_linker_finds_what_is_loaded_in_the_graph(org_mode, empty_graph
 
 @pytest.mark.db
 def test_a_mixed_channel_is_read_for_events_and_a_planning_one_is_not(org_mode, empty_graph):
-    """D116: the kind a channel declares, not its name, decides what extraction reads."""
+    """The kind a channel declares, not its name, decides what extraction reads."""
     sources = {
         "slack": {
             "channels": {
@@ -784,7 +785,7 @@ def test_a_mixed_channel_is_read_for_events_and_a_planning_one_is_not(org_mode, 
 
 
 def test_a_source_or_a_channel_may_name_its_own_product():
-    """D116: one org graph, several products. A channel's own `product` wins, then its
+    """One org graph, several products. A channel's own `product` wins, then its
     source's, then the top-level one."""
     maps = Maps(
         product="Acme",
@@ -831,7 +832,7 @@ def test_prepare_makes_every_product_and_puts_each_channel_in_its_own(org_mode, 
 
 
 def test_a_teams_titles_map_to_authority_by_rules(tmp_path):
-    """D117: `authority_rules` maps a team's own titles; a person's own `authority` wins."""
+    """`authority_rules` maps a team's own titles; a person's own `authority` wins."""
     people = tmp_path / "people.yaml"
     people.write_text(
         """
@@ -856,7 +857,7 @@ people:
 
 
 def test_unknown_speakers_may_be_held_to_their_own_work(org_mode):
-    """D117: with `unknown_speakers: conflict`, someone with no role or authority changes only
+    """With `unknown_speakers: conflict`, someone with no role or authority changes only
     their own issue or PR; the default keeps applying their claims, marked unverified."""
     from app import policy
 
@@ -879,7 +880,7 @@ def test_unknown_speakers_may_be_held_to_their_own_work(org_mode):
 
 
 def test_people_met_at_once_by_two_writers_are_all_kept(org_mode, monkeypatch):
-    """The API and the worker both register people (F18, D123): a locked read-modify-write,
+    """The API and the worker both register people: a locked read-modify-write,
     so neither loses the other's entries."""
     import threading
 

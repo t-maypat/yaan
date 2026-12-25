@@ -1,4 +1,4 @@
-"""Sizing at the envelope (Phase 22.6, review F19 and "memory sizing"): what a year of an org's
+"""Sizing: what a year of an org's
 items costs in FalkorDB memory, and how long product-scoped vector search takes as it grows.
 No LLM and no HERB data: synthetic messages with random unit vectors, written into a FalkorDB
 of its own (never the real server: its memory cap and the worker stay out of it).
@@ -7,7 +7,7 @@ of its own (never the real server: its memory cap and the worker stay out of it)
     uv run --project backend python scripts/load_size.py --steps 50000 100000 200000
     docker rm -f falkordb-size
 
-D122's envelope: 250 people, 5k items a day, a year of backfill: ~1.8M artifacts. HERB holds
+The size to plan for: 250 people, 5k items a day, a year of backfill: ~1.8M artifacts. HERB holds
 1.28 chunks per artifact. Each step adds artifacts (one product, a second small product for
 `--other`), then reports used memory per artifact and the search timings: the exact scoped
 scan (search_vector_scoped.cypher, what a product's search runs today) and the graph-wide

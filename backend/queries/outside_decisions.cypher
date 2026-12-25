@@ -1,4 +1,4 @@
-// outside_decisions.cypher — active dismissals decided by someone whose working group (CDLP community) is not among the groups of the people who did the work in the issue's area (11.5, D064); rows shaped like sentinel_changes
+// outside_decisions.cypher — active dismissals decided by someone whose working group (CDLP community) is not among the groups of the people who did the work in the issue's area; rows shaped like sentinel_changes
 MATCH (d:Decision {status: 'active', origin: 'extracted', value: 'dismissed'})-[:AFFECTS]->(i:Issue)-[:IN_AREA]->(a:Area)
 MATCH (d)-[:DECIDED_BY]->(p:Person)-[:IN_COMMUNITY]->(pc:Community)
 MATCH (d)-[e:EVIDENCED_BY]->(m:Artifact)

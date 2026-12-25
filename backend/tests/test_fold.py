@@ -1,4 +1,4 @@
-"""Phase 8.4/8.7: the deterministic fold (§9.4) on invented events. No LLM, no DB."""
+"""The deterministic fold on invented events. No LLM, no DB."""
 
 from app.ingest import fold
 from app.ingest.resolve import Issue, Resolution
@@ -138,7 +138,7 @@ def test_a_reassignment_keeps_a_reopened_issue_reopened():
 
 
 def test_a_fresh_report_of_a_settled_bug_reopens_it():
-    """A customer reporting a fixed bug again is a regression, not a restatement (D098)."""
+    """A customer reporting a fixed bug again is a regression, not a restatement."""
     again = ev(
         "issue_reported",
         40,
@@ -170,7 +170,7 @@ def test_holding_off_after_a_decision_not_to_merge_supports_it():
 
 
 def test_node_hashes_are_byte_for_byte_the_old_ones():
-    """22.7 (D142): the hashes' encoders are built once now. They must write the same bytes as
+    """The hashes' encoders are built once. They must write the same bytes as
     `json.dumps(..., sort_keys=True)`, or every stored hash would go stale and the first fold
     after an upgrade would rewrite the whole derived layer."""
     import hashlib

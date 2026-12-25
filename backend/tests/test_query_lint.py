@@ -1,8 +1,8 @@
 """Mechanical guardrails for backend/queries/*.cypher (FalkorDB is not Neo4j).
 
-Each query's behavior is covered by its fixture test; this only catches syntax that fails, or
-silently misbehaves, on the pinned server. Every rule cites the contract test that proved it
-(decisions.md A-table, D021). `problems()` is tested on samples below, then run on every file.
+These catch syntax that fails, or silently misbehaves, on the pinned server. The last test
+checks that the rest of the suite ran every query on FalkorDB. Every rule cites the contract
+test that proved it. `problems()` is tested on samples below, then run on every file.
 """
 
 import re
@@ -81,7 +81,7 @@ def problems(text: str) -> list[str]:
     text = code(text)
     found = []
     if "=~" in text:
-        found.append("regex =~: use STARTS WITH / CONTAINS / toLower() (A10, D021)")
+        found.append("regex =~: use STARTS WITH / CONTAINS / toLower() (A10)")
     if LABEL_ALTERNATION.search(text):
         found.append("label alternation (n:A|B) is unsupported: use an umbrella label (A9)")
     if m := NODE_EQUALITY.search(text):
@@ -100,7 +100,7 @@ def problems(text: str) -> list[str]:
             "aggregate by the node in a WITH, then read properties (A19)"
         )
     if "db.idx.fulltext.createNodeIndex" in text:
-        found.append("the 4.x full-text procedure fails on 6.0: CREATE FULLTEXT INDEX (D019)")
+        found.append("the 4.x full-text procedure fails on 6.0: CREATE FULLTEXT INDEX")
     if EMBEDDING_ASSIGNMENT.search(text) and "vecf32" not in text:
         found.append("embeddings must be written with vecf32(): a plain list isn't indexed (A15)")
     return found
@@ -171,3 +171,14 @@ def test_read_queries_have_limit(path):
     text = code(path.read_text(encoding="utf-8"))
     if re.search(r"\bRETURN\b", text, re.IGNORECASE) and not WRITE_CLAUSE.search(text):
         assert re.search(r"\bLIMIT\b", text, re.IGNORECASE), "read queries need an explicit LIMIT"
+
+
+def test_every_query_ran_in_this_suite(falkordb, queries_run, request):
+    """The README says the test suite runs every query. Only a whole run can tell."""
+    tests = {p.name for p in Path(__file__).parent.glob("test_*.py")}
+    whole = tests == {item.path.name for item in request.session.items}
+    if not whole or request.config.option.keyword or request.config.option.markexpr:
+        pytest.skip("needs the whole suite")
+        # 00_schema: `schema.apply` sends it line by line, under other names
+    never = sorted({p.stem for p in QUERIES} - queries_run - {"00_schema"})  
+    assert not never, f"no test runs: {', '.join(never)}"

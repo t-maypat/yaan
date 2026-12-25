@@ -1,12 +1,12 @@
-"""GitLab connector (D090; checked against the live API, D145): merge requests in,
+"""GitLab connector (checked against the live API): merge requests in,
 notes out. REST v4, polling, like the GitHub connector.
 
 In: the project's merge requests updated since the cursor become PR artifacts in the shape
 HERB's PRs have (state, merged, reviews). A merge request's human notes (system notes skipped)
 are its reviews, all `COMMENTED`: GitLab's approvals are a separate endpoint this scaffold
 doesn't read, so no REVIEWED edge carries an approval. When it was closed and reopened comes
-from its state events, when it was merged from the merge request itself (`history`, D148). The
-files it changed say which part of the code its people know (`paths`, D152).
+from its state events, when it was merged from the merge request itself (`history`). The
+files it changed say which part of the code its people know (`paths`).
 Out: a ticket comment on an issue a sandbox merge request fixes, or any draft aimed at a
 merge request, becomes a note on it (Markdown).
 
@@ -111,7 +111,7 @@ class GitLabConnector(HttpConnector):
             page += 1
 
     def states(self, since_ms: int) -> list[truth.State]:
-        """Every merge request changed since then and how it stands, from the list (D154)."""
+        """Every merge request changed since then and how it stands, from the list."""
         out: list[truth.State] = []
         page = 1
         while True:
@@ -146,8 +146,8 @@ class GitLabConnector(HttpConnector):
         return [f["new_path"] for f in found if isinstance(f, dict) and f.get("new_path")]
 
     def history(self, mr: dict[str, Any]) -> list[dict[str, Any]] | None:
-        """When the merge request was merged, closed and reopened, and by whom, in time order
-        (D148). None when GitLab doesn't say when it ended: the time is then inferred, and
+        """When the merge request was merged, closed and reopened, and by whom, in time order.
+None when GitLab doesn't say when it ended: the time is then inferred, and
         marked so."""
 
         def step(value: str, at: str, by: dict[str, Any] | None) -> dict[str, Any]:

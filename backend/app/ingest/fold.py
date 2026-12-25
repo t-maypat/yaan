@@ -1,12 +1,12 @@
-"""S8 decision fold (Phase 8.4; Phase 7.5 writes the claims it folds).
+"""S8 decision fold: verified events in, claims, decisions and issues out.
 
 Deterministic and idempotent: the same events always give the same graph. Each verified,
 resolved event (extract -> verify -> resolve) becomes a Claim on a topic:
 - `iss:<product>:<hash>/status`: reported -> resolved | dismissed -> reopened -> ...
 - `pr:<herb id>/action`: what the team said to do with a PR: to_merge, to_close, on_hold,
-  reverted. It is kept apart from the record-derived `pr:<id>/status` chain (D049).
+  reverted. It is kept apart from the record-derived `pr:<id>/status` chain.
 
-Per topic, claims are applied in time order with the §9.4 rules:
+Per topic, claims are applied in time order:
 1. same value as the active decision -> the claim SUPPORTS it;
 2. otherwise the policy decides: `unauthorized` -> CONFLICTS_WITH the active decision, state
    unchanged; `authorized` / `unverified` and decisive -> a new Decision that SUPERSEDES the
@@ -15,19 +15,18 @@ Per topic, claims are applied in time order with the §9.4 rules:
 Issue events are decisive by nature (a report, a fix, a dismissal, a reopening); PR intents
 keep the model's flag, since "should we revert?" and "please revert" differ.
 
-A tracker's own events (Jira, Linear: `ticket`, D148) are its record, not a claim: the tracker
+A tracker's own events (Jira, Linear: `ticket`) are its record, not a claim: the tracker
 already decided who may move a ticket, so the policy doesn't judge them again. The issue keeps
 what the tracker says (`tracker_status`) beside its state, which people's claims can change too:
 "Jira says done, the customer says it's back" shows both.
 
-`rebuild` turns events into rows for the queries in LOAD_ORDER. Since D101 the events live in
+`rebuild` turns events into rows for the queries in LOAD_ORDER. The events live in
 the graph (events.py) and the fold runs per product (`fold_product`): its context (roles,
 customers, PRs, who works where) is read from the graph too, and `write` compares each derived
 node's rows with the hash stamped on it, rewrites only what changed and removes only what went
 stale. Nothing is cleared wholesale, so readers never see an empty layer, and an interrupted
 write is redone by the next fold (the hash is stamped last). A late claim still just means
 folding its product again. `belief` replays the events known at an earlier moment.
-Spec: docs/CONTEXT.md §9.3 (S8), §9.4; PLAN.md 7.5, 8.3-8.5.
 """
 
 import hashlib
@@ -58,12 +57,12 @@ PR_VALUE = {
     "pr_reverted": "reverted",
 }
 # (active value, claim value) pairs where the claim restates the active decision, so it
-# SUPPORTS it instead of replacing it (8.8 hand check, D051):
+# SUPPORTS it instead of replacing it:
 # - a later "report" of a known issue is a (re)assignment ("I'll reassign the bug to you"),
 #   not a state change: a reopened bug stays reopened;
 # - "I'll hold off on merging" after the team agreed not to merge is compliance, not a pause.
 RESTATES = {(v, "reported") for v in ISSUE_VALUE.values()} | {("to_close", "on_hold")}
-# ...except a fresh report of a bug the team had settled (D098): when the report names the
+# ...except a fresh report of a bug the team had settled: when the report names the
 # issue ("there's a 'Cache Invalidation Issue'") after it was resolved or dismissed, the bug is
 # back, so the claim reopens it and the Sentinel sees a regression. A reassignment refers to
 # "the bug" without naming it and still restates.
@@ -105,8 +104,8 @@ class Context:
     customers: set[str]
     active: dict[str, set[str]]  # product -> eids that authored anything there
     prs: dict[str, Artifact]  # pr id -> PR
-    authority: dict[str, str | None] = field(default_factory=dict)  # people.yaml's (D102)
-    unknown: str = "unverified"  # how a speaker with no role counts (people.yaml, D117)
+    authority: dict[str, str | None] = field(default_factory=dict)  # people.yaml's
+    unknown: str = "unverified"  # how a speaker with no role counts (people.yaml)
     observed_ms: int = field(default_factory=lambda: int(time.time() * 1000))
 
 
@@ -142,7 +141,7 @@ def rebuild(res: Resolution, ctx: Context) -> tuple[dict[str, list[dict]], dict[
     for c in rows["upsert_claims"]:
         if c["value"] == "reopened":
             reopens[c["topic"]] += 1
-    reports: dict[str, dict[str, Any]] = {}  # each issue's first report, found once (D129)
+    reports: dict[str, dict[str, Any]] = {}  # each issue's first report, found once
     for e in res.events:
         if e["type"] == "issue_reported" and e.get("issue_id"):
             reports.setdefault(e["issue_id"], e)
@@ -191,7 +190,7 @@ def rebuild(res: Resolution, ctx: Context) -> tuple[dict[str, list[dict]], dict[
 
 
 def fold_topic(topic, claims, ctx, assigned, rows, stats) -> list[dict[str, Any]]:
-    """Apply one topic's claims in time order (§9.4); append rows; return the chain."""
+    """Apply one topic's claims in time order; append rows; return the chain."""
     is_issue = topic.startswith("iss:")
     kind = "issue_status" if is_issue else "pr_action"
     chain: list[dict[str, Any]] = []
@@ -413,7 +412,7 @@ def _unique(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-# --- the fold over the graph (D101) -------------------------------------------------------
+# --- the fold over the graph -------------------------------------------------------
 NODES = {"Issue": "upsert_issues", "Claim": "upsert_claims", "Decision": "upsert_decisions"}
 # link query -> (the derived node that owns the edge, its id's key in the row). An edge belongs
 # to the node it starts from, except FIXES (PR -> issue), which the issue owns.
@@ -472,7 +471,7 @@ def desired(
     return nodes
 
 
-# The hashes' JSON, built once (22.7, D142): `json.dumps(..., sort_keys=True)` builds a new
+# The hashes' JSON, built once: `json.dumps(..., sort_keys=True)` builds a new
 # encoder on every call, ~430k a fold at a year's volume. The same options write the same
 # bytes, so every stored hash stays valid; skipping the circular-reference check changes no
 # output for these plain rows.
@@ -487,7 +486,7 @@ def write(
     only: set[str] | None = None,
 ) -> dict:
     """Bring one product's derived layer to `rows`: rewrite the nodes whose rows or owned edges
-    changed, delete the ones no longer derived, leave the rest alone. `only` (22.7): the
+    changed, delete the ones no longer derived, leave the rest alone. `only`: the
     topics whose inputs changed since this process last wrote them; the others are left
     unread and unhashed (fold_product decides when that is safe)."""
     want = desired(rows, only)
@@ -505,7 +504,7 @@ def write(
     topic_was = {(label, i): topic for i, label, _, topic in state}
     changed = {k for k, v in want.items() if "hash" in v and have.get(k) != v["hash"]}
     stale = sorted(k for k in have if k not in want)
-    # the decision chains this write moved: the live Sentinel judges only these (D112)
+    # the decision chains this write moved: the live Sentinel judges only these
     topics = {topic_was.get(k) for k in stale} | {
         want[k]["row"].get("topic") or f"{k[1]}/status" for k in changed
     }
@@ -555,7 +554,7 @@ def write(
     }
 
 
-# --- writing only what changed (22.7, D142) --------------------------------------------------
+# --- writing only what changed --------------------------------------------------
 # A topic's rows are a function of its events (as resolved), its issue, and the context every
 # topic reads. Each process remembers, per product, a fingerprint of those inputs from its last
 # write; the next fold hashes, reads and writes only the topics whose fingerprint moved. A
@@ -628,7 +627,7 @@ def dirty(
     if now - memo.full_ms >= FULL_EVERY_MS:
         return None
     rows = db.run("derived_count", {"product_id": product}, graph=graph).rows
-    if sum(r["n"] for r in rows) != memo.nodes:  # someone else changed the layer: start over
+    if sum(r["n"] for r in rows) != memo.nodes:  # another process wrote: do a full write
         return None
     return {t for t in topics.keys() | memo.topics.keys() if topics.get(t) != memo.topics.get(t)}
 
@@ -648,7 +647,7 @@ def memo_version() -> str:
 
 
 def migrate_legacy(graph: str | None) -> int:
-    """A graph whose derived layer predates D101 (extracted decisions without product_id): its
+    """A graph from an early version, whose extracted decisions carry no product_id: its
     claims, issues and extracted decisions are deleted once, in batches, so the next fold of
     each product writes them afresh. Returns how many nodes went."""
     n = db.run("legacy_derived", {}, graph=graph).rows[0]["n"]
@@ -746,7 +745,7 @@ def fold_product(
     rows, stats = rebuild(res, ctx)
     lap("rebuild")
     out: dict[str, Any] = {"rows": rows, "stats": stats, "unresolved": len(res.unresolved)}
-    out["matched"] = res.matched  # issue events matched afresh; the rest reused (D129)
+    out["matched"] = res.matched  # issue events matched afresh; the rest reused
     if apply and known_at_ms is None:
         key = (graph or "", product)
         context, topics = fingerprints(res, ctx, product)
@@ -766,7 +765,7 @@ def last_pass(
     known_at_ms: int | None,
     recall: list[dict[str, Any]] | None = None,
 ) -> tuple[resolve.Prior, list[str]]:
-    """The last pass's stored resolutions (D129): every event that carries one of this version,
+    """The last pass's stored resolutions: every event that carries one of this version,
     live or retracted since, and the ones not in this pass (`gone`). Also the retracted events
     still carrying one, whose results are cleared once this pass is written. `recall`: events
     `forget` just blanked, as they were (in memory only), so the pass knows what they made."""

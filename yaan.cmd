@@ -1,5 +1,5 @@
 @echo off
-rem yaan <command> runs the Yaan CLI inside the api container, from any folder (D143).
+rem yaan <command> runs the Yaan CLI inside the api container, from any folder.
 rem It joins the running api (exec), or starts a throwaway one when the stack is down (run --rm).
 rem The same as ./yaan, for cmd and PowerShell.
 setlocal

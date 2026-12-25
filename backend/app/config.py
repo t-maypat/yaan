@@ -1,7 +1,7 @@
 """Settings from the environment and the repo-root .env (template: .env.example).
 
 Optional secrets stay None here; the code that needs one raises a clear error when
-it's missing. Yaan was called Lore: an old `LORE_X` still sets `yaan_x` (D144).
+it's missing. Yaan was called Lore: an old `LORE_X` still sets `yaan_x`.
 """
 
 import logging
@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 
 
 class LegacyLoreNames(PydanticBaseSettingsSource):
-    """`LORE_X` from the environment or .env, read as `yaan_x` (D144). It ranks below every
+    """`LORE_X` from the environment or .env, read as `yaan_x`. It ranks below every
     `YAAN_X`, so an old .env keeps working and a renamed line wins."""
 
     def __init__(self, settings_cls: type[BaseSettings]):
@@ -64,33 +64,33 @@ class Settings(BaseSettings):
         "127.0.0.1"  # not "localhost": on Windows it tries IPv6 first, +2 s per connection
     )
     falkordb_port: int = 6379
-    falkordb_tag: str = "unknown"  # the pinned image (D009); snapshots record it
+    falkordb_tag: str = "unknown"  # the pinned image; snapshots record it
     yaan_graph: str = "lore_herb"
     yaan_demo_graph: str = "lore_demo"
     # The graph the API serves (Ask, Inbox, live demo). Eval and batch ingest use yaan_graph.
     yaan_api_graph: str = "lore_demo"
     yaan_ingest_secret: str | None = None  # POST /ingest/artifact needs it in X-Yaan-Secret
-    # Data mode (D097). "demo": the HERB company, and connectors take only labeled synthetic
+    # Data mode. "demo": the HERB company, and connectors take only labeled synthetic
     # items into lore_demo. "org": a team's own tools feed yaan_org_graph, people come from
     # people.yaml or are registered on first sight, and nothing is copied from HERB.
     yaan_data_mode: Literal["demo", "org"] = "demo"
     yaan_org_graph: str = "yaan_org"
-    # Who is asking (D100, app/auth.py): auto = token in org mode, none in the demo
+    # Who is asking (app/auth.py): auto = token in org mode, none in the demo
     yaan_auth: Literal["auto", "none", "token", "header"] = "auto"
     yaan_auth_header: str = "X-Forwarded-Email"  # set by a sign-in proxy in `header` mode
     # The proxy also sends X-Yaan-Proxy-Secret with this value, so a request that reaches Yaan
     # around the proxy can't name itself (an IP check breaks once uvicorn trusts the proxy's
     # X-Forwarded-For for per-IP limits: the client address becomes the user's).
     yaan_auth_proxy_secret: str | None = None
-    # MCP server (17.1): offer `ask` (the full agent, an LLM call) besides the read-only tools;
+    # MCP server: offer `ask` (the full agent, an LLM call) besides the read-only tools;
     # extra Host values `/mcp` accepts beyond localhost (DNS-rebinding guard), as a JSON list
     yaan_mcp_ask: bool = True
     yaan_mcp_hosts: list[str] = []
-    # Connectors (Phase 17, docs/connectors.md): a connector runs when its settings are set
+    # Connectors (app/connectors/README.md): a connector runs when its settings are set
     slack_bot_token: str | None = None
     slack_app_token: str | None = None
     github_token: str | None = None
-    # a webhook's secret (D132): GitHub and Jira can wake the worker at once instead of at the
+    # a webhook's secret: GitHub and Jira can wake the worker at once instead of at the
     # next poll; unset, /hooks/<tool> answers 404
     github_webhook_secret: str | None = None
     jira_webhook_secret: str | None = None
@@ -101,7 +101,7 @@ class Settings(BaseSettings):
     jira_project: str | None = None
     notion_token: str | None = None
     notion_page_id: str | None = None
-    # The eight later connectors (D090): off unless all of a connector's settings are set. Google
+    # The eight later connectors: off unless all of a connector's settings are set. Google
     # and Zoom take an access token you already hold; the OAuth flow is not built.
     linear_api_key: str | None = None
     linear_team: str | None = None
@@ -123,48 +123,48 @@ class Settings(BaseSettings):
     discord_bot_token: str | None = None
     discord_channel_id: str | None = None
     query_timeout_ms: int = 2000  # default timeout for reads (agent tools); writes can't take one
-    # Logs and metrics (22.4): JSON lines on stderr, or plain text for people; /metrics answers
+    # Logs and metrics: JSON lines on stderr, or plain text for people; /metrics answers
     # admins, and a scraper (Prometheus) that sends this as a bearer token
     yaan_log_format: Literal["json", "text"] = "json"
     yaan_metrics_token: str | None = None
-    # The access audit log (22.5): whole months kept, this one included; older ones deleted.
+    # The access audit log: whole months kept, this one included; older ones deleted.
     # Its folder may live elsewhere (a volume of its own); default data/audit
     yaan_audit_months: int = 13
     audit_dir: Path | None = None
-    # Redis ACL users (Phase 1.4, D018), created by docker-compose.yml from the same .env.
+    # Redis ACL users, created by docker-compose.yml from the same .env.
     falkordb_writer_user: str = "yaan_writer"
     falkordb_writer_password: str | None = None
     falkordb_reader_user: str = "yaan_reader"
     falkordb_reader_password: str | None = None
     falkordb_admin_password: str | None = None  # user "default": ops and contract tests only
 
-    # LLM (Anthropic). Haiku 5.5 for both roles keeps the whole project at a few dollars (D033).
+    # LLM (Anthropic). Haiku 5.5 for both roles keeps the whole project at a few dollars.
     anthropic_api_key: str | None = None
     yaan_extract_model: str = "claude-haiku-5-5"
     yaan_answer_model: str = "claude-haiku-5-5"
     yaan_extract_effort: str = "low"
     yaan_answer_effort: str = "medium"
-    # The eval judge stands in for HERB's gpt-4o judge (Phase 5, D035).
+    # The eval judge stands in for HERB's gpt-4o judge.
     yaan_judge_model: str = "claude-haiku-5-5"
     yaan_judge_effort: str = "low"
-    # Optional LiteLLM provider (D091): "anthropic" (default) is the SDK path with
+    # Optional LiteLLM provider: "anthropic" (default) is the SDK path with
     # the original cache keys; "litellm" sends every call through litellm, one model per role.
     yaan_llm_provider: Literal["anthropic", "litellm"] = "anthropic"
     yaan_litellm_model_extract: str | None = None
     yaan_litellm_model_answer: str | None = None
     yaan_litellm_model_judge: str | None = None
     yaan_daily_spend_cap_usd: float = 2.0  # llm.py refuses a call that could cross it
-    # Org mode (D124): answers may use this much of the daily cap (default: half), so reading
+    # Org mode: answers may use this much of the daily cap (default: half), so reading
     # new items keeps the rest; and each signed-in person's answers this much a day (~70
     # questions at Haiku 5.5's measured ~$0.0035 each). The demo and the eval share one cap.
     yaan_answer_spend_cap_usd: float | None = None
     yaan_person_spend_cap_usd: float = 0.25
     # Optional YAML of {model: [input, output, cache write, cache read] USD per million tokens}
-    # that overrides or extends llm.PRICES (D121): a new model, or a price change, needs no code.
+    # that overrides or extends llm.PRICES: a new model, or a price change, needs no code.
     yaan_prices_file: Path | None = None
-    # Public deployment guards (D081). Cache-only: replay cached answers, never call the API.
+    # Public deployment guards. Cache-only: replay cached answers, never call the API.
     yaan_llm_cache_only: bool = False
-    # Org mode: LLM and embedding cache entries expire after this many days (D125), a bound on
+    # Org mode: LLM and embedding cache entries expire after this many days, a bound on
     # how long a copy of deleted words can outlive its source; `forget` clears the LLM cache at
     # once. The demo's cache never expires: the eval replays its runs from it.
     yaan_cache_days: int = 30
@@ -172,7 +172,7 @@ class Settings(BaseSettings):
     yaan_ask_global_per_minute: int = 30  # /ask, all clients together: a swarm of many IPs
     yaan_ask_concurrency: int = 4  # answers in flight at once; more get 503
     yaan_requests_per_ip_per_minute: int = 300  # API routes, per IP when nobody is signed in
-    # A signed-in person has budgets of their own (D124), so a team behind one office address
+    # A signed-in person has budgets of their own, so a team behind one office address
     # or one TLS proxy doesn't share an IP's: /ask, MCP `ask` and Slack questions per person
     yaan_ask_per_person_per_minute: int = 6
     yaan_ask_per_person_per_day: int = 200

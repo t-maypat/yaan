@@ -1,14 +1,14 @@
-"""Raw HERB files (data/herb) -> typed records. Built in Phase 2.
+"""Raw HERB files (data/herb) -> typed records.
 
-Handles both Slack shapes (CONTEXT §6.2). Drops the product files' team / customers
-fields, which are oracle-only (§6.3). Verified field names: docs/herb_format.md.
+Handles both Slack shapes. Drops the product files' team / customers
+fields, which are oracle-only.
 
-read_artifacts (2.1, used by the dev ranking) is the only way product files are read for
+read_artifacts (used by the dev ranking) is the only way product files are read for
 artifacts: it drops the question lists and the oracle-only fields the moment a file is
 parsed, so nothing downstream can see them. Questions are loaded only through
-app.eval.split, which guards held-out products (2.4).
+app.eval.split, which guards held-out products.
 
-load_product (2.5) validates those artifact lists into the models below. Every model
+load_product validates those artifact lists into the models below. Every model
 forbids unknown keys, so a change in HERB's shape fails loudly instead of losing data.
 """
 
@@ -18,7 +18,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
-ORACLE_KEYS = ("team", "customers")  # CONTEXT §6.3: never used to build or answer
+ORACLE_KEYS = ("team", "customers")  # HERB's answer key: never used to build or answer
 QUESTION_KEYS = ("answerable_questions", "unanswerable_questions")
 ARTIFACT_KEYS = ("slack", "documents", "meeting_transcripts", "meeting_chats", "urls", "prs")
 
@@ -66,7 +66,7 @@ class SlackMessage(Raw):
     def from_flat(cls, data: Any) -> Any:
         """The dataset card's flat variant {sender, message, timestamp, id, channel?}.
 
-        Not seen at the pinned revision (herb_format.md), handled per CONTEXT §6.2.
+        Documented there, though the pinned revision has none.
         """
         if isinstance(data, dict) and "sender" in data:
             channel = data.get("channel") or {"name": "", "channelID": ""}

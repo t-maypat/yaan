@@ -3,7 +3,7 @@
 # needs the HERB data and the extracted events): the maintainer runs `yaan snapshot`, commits
 # the line it writes to snapshots/SHA256SUMS before tagging, then uploads the file:
 #   gh release upload v0.2.0 snapshots/lore-snapshot.tar.gz snapshots/SHA256SUMS
-# `yaan seed` refuses a snapshot whose sha256 the checkout's SHA256SUMS doesn't pin (D111).
+# `yaan seed` refuses a snapshot whose sha256 the checkout's SHA256SUMS doesn't pin.
 name: release
 
 on:

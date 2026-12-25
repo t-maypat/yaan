@@ -1,5 +1,6 @@
-"""The optional LiteLLM provider (D091) with litellm mocked: no network, no API keys, no
-litellm install needed. Also proves the default provider's cache keys did not move."""
+"""The optional LiteLLM provider with litellm mocked: no network, no API keys, no
+litellm install needed. Also proves the default provider's cache keys did not move.
+"""
 
 import json
 import sys

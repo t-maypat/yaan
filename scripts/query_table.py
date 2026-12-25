@@ -1,12 +1,12 @@
-"""The table of every Cypher query Yaan depends on (CONTEXT §12 item 7, a submission
-requirement), built from each file's first line: `// <name>.cypher — <purpose>`. It lives in
-docs/queries.md; the README links to it and lists the key queries.
+"""The table of every Cypher query Yaan depends on, built from each file's first line
+(`// <name>.cypher — <purpose>`). It lives in docs/queries.md; the README links to it and
+lists the key queries.
 
     uv run --project backend python scripts/query_table.py           # rewrite the table in docs/queries.md
     uv run --project backend python scripts/query_table.py --check   # exit 1 if it is stale
 
 The table sits between `<!-- queries -->` and `<!-- /queries -->` in docs/queries.md. The
-query count the README and the site state ("193 Cypher queries") is rewritten too (D106).
+query count the README and the site state ("193 Cypher queries") is rewritten too.
 """
 
 import re
@@ -49,7 +49,7 @@ def rows() -> list[tuple[str, str, str]]:
 def table() -> str:
     found = rows()
     lines = [f"{len(found)} queries, one parameterized statement per file in "
-             "[`backend/queries/`](../backend/queries/), each with a fixture test.", ""]
+             "[`backend/queries/`](../backend/queries/), each run by the test suite.", ""]
     for title, _ in GROUPS:
         mine = [r for r in found if r[0] == title]
         if not mine:

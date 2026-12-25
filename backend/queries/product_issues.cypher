@@ -1,4 +1,4 @@
-// product_issues.cypher — the product's canonical customer issues with current status, status history (claims with quotes, and the policy's reason when a claim was refused), assignee, reporting customers and fixing PRs (slice B, D049, D057); the first $limit by report date, or the ones in $ids (a longer list's newest matches, D149)
+// product_issues.cypher — the product's canonical customer issues with current status, status history (claims with quotes, and the policy's reason when a claim was refused), assignee, reporting customers and fixing PRs; the first $limit by report date, or the ones in $ids (a longer list's newest matches)
 MATCH (:Product {id: $product_id})<-[:IN_PRODUCT]-(i:Issue)
 WHERE ($status IS NULL OR i.current_status = $status) AND ($ids IS NULL OR i.id IN $ids)
 WITH i

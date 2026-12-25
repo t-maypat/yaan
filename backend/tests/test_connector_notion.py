@@ -1,5 +1,6 @@
-"""The Notion connector (17.6) against httpx's mock transport: no network, no token. Payload
-shapes follow Notion's API 2022-06-28 (block children, pages, comments)."""
+"""The Notion connector against httpx's mock transport: no network, no token. Payload
+shapes follow Notion's API 2022-06-28 (block children, pages, comments).
+"""
 
 import json
 
@@ -101,7 +102,7 @@ def test_a_page_becomes_a_doc_its_share_and_its_review(conn):
 
 
 def test_text_inside_other_blocks_and_real_names_are_read(conn, monkeypatch):
-    """D153: a spec written in toggles, columns and tables came in nearly empty, and everyone in
+    """A spec written in toggles, columns and tables came in nearly empty, and everyone in
     Notion was "Notion user 1f3a…", apart from the same person in Slack."""
     cell = lambda t: [{"plain_text": t}]  # noqa: E731
     nested = {
@@ -153,7 +154,7 @@ def test_corrections_go_on_the_page(conn):
     again = conn.post(
         {"id": "a1", "kind": "doc_fix", "target_id": conn.doc_id(PAGE), "draft": "Fix it."}
     )
-    assert again == ref and len(conn.posted) == 1  # a retry finds its marker (D110)
+    assert again == ref and len(conn.posted) == 1  # a retry finds its marker
     via_comment = "msg:synthetic-notion-aaaaaaaabbbbccccddddeeeeeeeeeeee-comment-c1"
     assert conn.post({"id": "a2", "kind": "doc_fix", "target_id": via_comment, "draft": "x"})
     assert (
@@ -164,7 +165,7 @@ def test_corrections_go_on_the_page(conn):
 def test_an_unchanged_page_costs_one_call_and_its_comments_are_read_every_ten_minutes(
     conn, monkeypatch
 ):
-    """D132: every round re-read every page, its comments and its body."""
+    """Every round re-read every page, its comments and its body."""
     paths = []
     handle = conn.http._transport.handler
 

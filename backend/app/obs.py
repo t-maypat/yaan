@@ -1,4 +1,4 @@
-"""Logs and metrics (22.4, review F16): what an operator's tools read, instead of prints.
+"""Logs and metrics: what an operator's tools read, instead of prints.
 
 Logs are JSON lines on stderr (`YAAN_LOG_FORMAT=text` for people): time, level, component,
 message, the request id when there is one, and any structured fields. The API logs one line per
@@ -77,10 +77,10 @@ def say(component: str):
     return lambda text: event(component, str(text))
 
 
-# --- a long round's signs of life (D150) ------------------------------------------------------
-# A first read of a big tool takes many minutes, and the heartbeat is written at the end of a
-# round: the worker looked dead while it worked. Whatever does a piece of a long job says so
-# here; the connector loop, which owns the heartbeat, listens.
+# --- a long round's signs of life ------------------------------------------------------
+# A first read of a big tool takes many minutes, and a round writes its heartbeat only at the end.
+# Long jobs report progress here, and the connector loop, which owns the heartbeat, passes it on,
+# so a working worker doesn't look dead.
 on_progress: Callable[[str], None] | None = None
 
 

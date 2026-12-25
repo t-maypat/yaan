@@ -1,4 +1,4 @@
-// find_missing.cypher — absence of a path, by kind: resolved issues no PR FIXES, open issues no PR FIXES, issues never ASSIGNED_TO anyone, own PRs nobody REVIEWED, areas only one author holds (no backup); each row with an artifact to cite (tool 8 find_missing, R2)
+// find_missing.cypher — absence of a path, by kind: resolved issues no PR FIXES, open issues no PR FIXES, issues never ASSIGNED_TO anyone, own PRs nobody REVIEWED, areas only one author holds (no backup); each row with an artifact to cite (tool 8 find_missing)
 MATCH (:Product {id: $product_id})<-[:IN_PRODUCT]-(i:Issue)
 WHERE $kind = 'resolved_without_fix' AND i.current_status = 'resolved' AND NOT (i)<-[:FIXES]-(:PR)
 WITH i

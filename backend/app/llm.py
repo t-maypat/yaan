@@ -1,16 +1,15 @@
-"""The single gateway for LLM calls. Built in Phase 4; Batch API path in Phase 7.
+"""The single gateway for LLM calls.
 
 Anthropic SDK 1.x. Disk cache keyed by hash(model, prompt, schema version); token and
 cost accounting with a daily spend cap; structured outputs validated against Pydantic
 models; a clear error when credentials are missing. Load the claude-api skill first.
-Spec: docs/CONTEXT.md §8; facts in docs/decisions.md (API facts).
 
-How a call goes (D033):
+How a call goes:
 1. The request is hashed; a cached answer is returned at no cost.
 2. The spend ledger checks the worst case (every input token plus `max_tokens` of output at
    list price) against YAAN_DAILY_SPEND_CAP_USD and refuses the call if it could cross it. In
    org mode answers also have a share of that cap, so questions can't use up what reading new
-   items needs, and each person a daily budget of their own (D124).
+   items needs, and each person a daily budget of their own.
 3. The call runs (`messages.parse` when a Pydantic `output` is given: the API constrains the
    response to its schema). Refusals and truncated answers raise; nothing is silently empty.
 4. The real cost, from the response's usage, goes into the ledger, a JSONL call log and the
@@ -98,7 +97,7 @@ class LLMResult:
 
 
 def prices() -> dict[str, tuple[float, float, float, float]]:
-    """PRICES, with YAAN_PRICES_FILE's entries on top (D121)."""
+    """PRICES, with YAAN_PRICES_FILE's entries on top."""
     path = get_settings().yaan_prices_file
     if not path:
         return PRICES
@@ -133,8 +132,8 @@ def cost_usd(model: str, inp: int, out: int, cache_write: int = 0, cache_read: i
 # "payer"}}, "_answers": {day: usd}, "_payers": {today: {person: usd}}}. A call holds its worst
 # case before it runs and settles to the real cost after, all under one file lock shared by
 # every process (the API, an eval, the connector loop), so concurrent calls can't each pass the
-# cap check and overshoot it together (D098). A hold left by a crashed process lapses after
-# HOLD_S. Three budgets (D124): the daily cap over everything; in org mode, answers' share of it
+# cap check and overshoot it together. A hold left by a crashed process lapses after
+# HOLD_S. Three budgets: the daily cap over everything; in org mode, answers' share of it
 # (the rest is kept for extraction, so the graph doesn't go stale because people asked a lot);
 # and each person's answers, charged to whoever `paying` names.
 HOLD_S = 600  # longer than one call with its retries (120 s timeout, 3 retries)
@@ -189,7 +188,7 @@ def _write_ledger(path: Path, days: dict[str, Any]) -> None:
 
 def spent_today(path: Path | None = None) -> float:
     path = path or ledger_path()
-    with _FILES_LOCK, _lock(path):  # a read mid-write once crashed a held-out judge run
+    with _FILES_LOCK, _lock(path):  # never read the ledger while another thread writes it
         return float(_read_ledger(path).get(today(), 0.0))
 
 
@@ -337,7 +336,7 @@ def _settle(
 
 
 def spending(path: Path | None = None) -> dict[str, Any]:
-    """Today's spend for the admin page (D133): in all, on answers, per person, and the caps."""
+    """Today's spend for the admin page: in all, on answers, per person, and the caps."""
     path = path or ledger_path()
     with _FILES_LOCK, _lock(path):
         days = _read_ledger(path)
@@ -397,7 +396,7 @@ def _cache():
 
 def cache_expiry() -> float | None:
     """Seconds a disk-cache entry lives: YAAN_CACHE_DAYS in org mode, a bound on how long a copy
-    of a team's words can outlive its source (D125; `forget` also clears the cache at once);
+    of a team's words can outlive its source (`forget` also clears the cache at once);
     forever in the demo, where the eval replays its runs from the cache for free."""
     s = get_settings()
     return s.yaan_cache_days * 86_400 if s.yaan_data_mode == "org" else None
@@ -420,7 +419,7 @@ def complete(
 ) -> LLMResult:
     """One LLM call through the gateway. `purpose` names it in the call log (e.g. "baseline")."""
     s = get_settings()
-    if s.yaan_llm_provider == "litellm":  # optional, off by default (D091); lazy import
+    if s.yaan_llm_provider == "litellm":  # optional, off by default; lazy import
         from app import llm_litellm
 
         return llm_litellm.complete(
@@ -552,7 +551,7 @@ def converse(
     max_tokens: int = 16000,
     use_cache: bool = True,
 ) -> Turn:
-    """One turn of a tool-using conversation through the gateway (the agent loop, 9.0).
+    """One turn of a tool-using conversation through the gateway (the agent loop).
 
     Same locks as `complete`: the disk cache (keyed by the whole conversation, so a re-run
     replays every turn for free), the worst-case budget check, the ledger and the call log.
@@ -562,7 +561,7 @@ def converse(
     turns are unaffected. The caller appends `content` unchanged to keep thinking valid.
     """
     s = get_settings()
-    if s.yaan_llm_provider == "litellm":  # optional, off by default (D091); lazy import
+    if s.yaan_llm_provider == "litellm":  # optional, off by default; lazy import
         from app import llm_litellm
 
         return llm_litellm.converse(
@@ -643,7 +642,7 @@ def converse(
 
 
 def log_call(purpose: str, r: LLMResult | Turn, elapsed_ms: float = 0.0) -> None:
-    """Append one line per call to data/logs/llm_calls.jsonl (tokens and cost per answer, §7.2)."""
+    """Append one line per call to data/logs/llm_calls.jsonl (tokens and cost per answer)."""
     path = get_settings().data_dir / "logs" / "llm_calls.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     entry = {

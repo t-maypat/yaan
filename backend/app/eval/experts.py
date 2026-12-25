@@ -1,4 +1,4 @@
-"""Measure `who_knows` (10.8, D059): does the expertise layer find the people HERB names?
+"""Measure `who_knows`: does the expertise layer find the people HERB names?
 
 VizForce's dev set asks "engineers who resolved issues with <component>" five times, with the
 engineers' ids as ground truth. For each, `who_knows(<component>)` ranks people; we report

@@ -1,4 +1,4 @@
-"""Forgetting (F2, D125): what a deletion in a source tool, `yaan forget` and `yaan erase person`
+"""Forgetting: what a deletion in a source tool, `yaan forget` and `yaan erase person`
 do.
 
 Yaan copies an item's words into many places: the artifact, its search chunks and their
@@ -67,7 +67,7 @@ COVERS: dict[str, dict[str, str]] = {
         p: "scrubbed, and one not yet sent withdrawn" for p in ("draft", "quote", "target_name")
     },
     "Person": {"name": "deleted with the node by erase_person"},
-    "Customer": {"name": "deleted once no remaining issue names it (a team's own; D149)"},
+    "Customer": {"name": "deleted once no remaining issue names it (a team's own)"},
 }
 # names an admin configured or Yaan computed from them, never anyone's words
 EXEMPT = {
@@ -86,11 +86,10 @@ def batches(rows: list[Any], size: int = BATCH) -> Iterable[list[Any]]:
         yield rows[lo : lo + size]
 
 
-# --- the ledger (D153) ----------------------------------------------------------------------------
-# A backup made before something was forgotten still holds it, and restoring one brought it all
-# back: the message a customer had deleted, the person who asked to be erased. What was forgotten
-# is also kept here, outside the graph and outside every backup, as ids and hashes only, and
-# `yaan restore` forgets it again.
+# --- the ledger ----------------------------------------------------------------------------
+# A backup made before something was forgotten still holds it. So what was forgotten is also
+# recorded here, outside the graph and every backup, as ids and hashes only, and `yaan restore`
+# forgets it again.
 def ledger(graph: str) -> Path:
     return get_settings().data_dir / "forgotten" / f"{graph}.jsonl"
 
@@ -161,7 +160,7 @@ def forget(
     alerts: list[str] = []
     with db.writer_lock(graph):
         # what the refold needs to know which issues these events made, read before their
-        # words go and kept in memory for this call only (D129)
+        # words go and kept in memory for this call only
         recall = [
             event_store.event(r["event"]) for r in _read_all("events_of_artifacts", ids, graph)
         ]
@@ -214,7 +213,7 @@ def erase_person(
             f"{listed[person]['name']} is listed in {org.PEOPLE_FILE.name}: remove the entry "
             "first, or Yaan registers them again from it"
         )
-    revoked = auth.revoke(person)  # first: whatever happens below, they can't sign in any more
+    revoked = auth.revoke(person)  # first, so they can't sign in even if a later step fails
     name = _name(person, graph)
     authored = [r["id"] for r in _read_all("person_authored", [person], graph, key="id")]
     mentioned = [
@@ -258,7 +257,7 @@ def erase_person(
         "tokens_revoked": revoked,
         "named_in": by_name,  # plain-text mentions of the name: for a human to review
         "llm_cache": clear_llm_cache(),
-        "audit_lines_removed": audit.scrub(graph, person),  # what they were shown (22.5)
+        "audit_lines_removed": audit.scrub(graph, person),  # what they were shown
     }
 
 
@@ -267,8 +266,8 @@ def refold(
 ) -> int:
     """Fold each product again from its remaining events (the caller holds the writer lock),
     judge the chains that changed, and mark the derived layer due. Returns how many topics
-    changed. `recall`: the forgotten events as they were, so the fold reuses what it can
-    (D129); without it (erasure rewrote live events) every product resolves afresh."""
+    changed. `recall`: the forgotten events as they were, so the fold reuses what it can;
+without it (erasure rewrote live events) every product resolves afresh."""
     from app.ingest import fold
     from app.sentinel import engine
 
@@ -279,7 +278,7 @@ def refold(
             fold.forget_resolutions(product, graph)
         mine = [e for e in recall or [] if e["product"] == product]
         topics |= set(fold.fold_product(product, graph, recall=mine)["write"]["topics"])
-    _write("delete_unnamed_customers", {}, graph)  # a name only those tickets gave (D149)
+    _write("delete_unnamed_customers", {}, graph)  # a name only those tickets gave
     if topics:
         engine.run(graph, topics=sorted(topics))
     from app.sentinel import live

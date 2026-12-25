@@ -1,4 +1,4 @@
-"""Org mode (D097): Yaan on a team's own tools instead of the HERB demo company.
+"""Org mode: Yaan on a team's own tools instead of the HERB demo company.
 
 `YAAN_DATA_MODE=org` switches the live path and the connectors from the demo to a team's data:
 - writes go to `YAAN_ORG_GRAPH` (default `yaan_org`) and never to a HERB graph;
@@ -13,7 +13,7 @@
 A channel's kind says what Yaan reads from it: `bug` (support), `develop` (dev), `planning`, or
 `mixed` (a channel where bugs and pull requests are both discussed: every event type is read).
 By default the name's prefix says (`bug-support`, HERB's convention); a mapping may instead
-name its channel freely and give the kind: `backend: {channel: backend, kind: mixed}` (D116).
+name its channel freely and give the kind: `backend: {channel: backend, kind: mixed}`.
 
 Nothing here runs in demo mode, so the demo and the evaluation behave exactly as before.
 """
@@ -34,8 +34,8 @@ from app.config import REPO_ROOT, get_settings
 
 PEOPLE_FILE = REPO_ROOT / "people.yaml"
 STAGES = {"planning": "planning", "develop": "dev", "bug": "support"}  # = structural.STAGES
-KINDS = {**STAGES, "mixed": "mixed"}  # a declared kind -> the channel's stage (D116)
-# 8 hex digits (HERB, people.yaml), or 16 for people met in the tools (D130); the linker's
+KINDS = {**STAGES, "mixed": "mixed"}  # a declared kind -> the channel's stage
+# 8 hex digits (HERB, people.yaml), or 16 for people met in the tools; the linker's
 # mention pattern (@eid_…) takes both
 EID = re.compile(r"^eid_[0-9a-f]{8}(?:[0-9a-f]{8})?$")
 MET_DIGITS = 16  # 64 bits: two of 50,000 accounts collide about once in 10^10 (8 digits: 25%)
@@ -78,7 +78,7 @@ def roster() -> dict[str, dict[str, Any]]:
 
 def parse_roster(path: Path) -> dict[str, dict[str, Any]]:
     """{eid: person} from a people.yaml. Each entry: name (required), email, role, location,
-    org, team (D127), id (optional, `eid_` + 8 hex digits), accounts ({tool: account id, or a
+    org, team, id (optional, `eid_` + 8 hex digits), accounts ({tool: account id, or a
     list})."""
     if not path.is_file():
         return {}
@@ -109,16 +109,16 @@ def parse_roster(path: Path) -> dict[str, dict[str, Any]]:
             "email": e.get("email") or "",  # sign-in by proxy header (auth.py); not in the graph
             "location": e.get("location") or "",
             "org": e.get("org") or "",
-            "team": str(e.get("team") or "").strip(),  # the org chart, for WORKS_ON (D127)
-            "admin": admin(path, e),  # runs Yaan: ops pages, dead letters, tokens (D133)
-            "bot": bool(e.get("bot")),  # a program's account: never ranked or an expert (D152)
+            "team": str(e.get("team") or "").strip(),  # the org chart, for WORKS_ON
+            "admin": admin(path, e),  # runs Yaan: ops pages, dead letters, tokens
+            "bot": bool(e.get("bot")),  # a program's account: never ranked or an expert
             "accounts": accounts,
         }
     return out
 
 
 def authority_rules(path: Path, raw: dict[str, Any]) -> list[tuple[str, str]]:
-    """people.yaml's `authority_rules` (D117): {lead | qa | member: [title patterns]}, so a
+    """people.yaml's `authority_rules`: {lead | qa | member: [title patterns]}, so a
     team's own titles map once ("*Lead*", "Head of *"), not person by person. Patterns are
     globs, case-insensitive; the first authority listed that matches wins."""
     from app import policy
@@ -149,7 +149,7 @@ UNKNOWN = ("unverified", "conflict")
 
 @lru_cache
 def unknown_speakers() -> str:
-    """people.yaml's `unknown_speakers` (D117): how a status change by someone with no role or
+    """people.yaml's `unknown_speakers`: how a status change by someone with no role or
     authority counts. `unverified` (the default): it applies, marked unverified. `conflict`:
     only on their own work (an issue they were assigned, a PR they wrote or reviewed);
     anything else is refused and raises a conflict alert, as for a member."""
@@ -164,7 +164,7 @@ def unknown_speakers() -> str:
 
 @lru_cache
 def people_rankings() -> bool:
-    """people.yaml's `people_rankings` (D151): off, and Yaan never orders people by how many
+    """people.yaml's `people_rankings`: off, and Yaan never orders people by how many
     pull requests, reviews or fixes they have. Who knows an area still has an answer."""
     if not PEOPLE_FILE.is_file():
         return True
@@ -183,7 +183,7 @@ def admin(path: Path, e: dict[str, Any]) -> bool:
 
 
 def authority(path: Path, e: dict[str, Any]) -> str | None:
-    """`authority: lead | qa | member` (D102): what the policy reads, so a team's own titles
+    """`authority: lead | qa | member`: what the policy reads, so a team's own titles
     work. Without it the role's HERB title decides (policy.authority_of)."""
     from app import policy
 
@@ -210,13 +210,13 @@ def accounts() -> dict[tuple[str, str], str]:
 
 @lru_cache
 def emails() -> dict[str, str]:
-    """people.yaml's emails -> eid, for accounts whose tool vouches for an email (D130)."""
+    """people.yaml's emails -> eid, for accounts whose tool vouches for an email."""
     return {p["email"].casefold(): eid for eid, p in roster().items() if p["email"]}
 
 
 @lru_cache
 def email_domains() -> frozenset[str]:
-    """The domains whose emails identify a person across tools (D130): people.yaml's
+    """The domains whose emails identify a person across tools: people.yaml's
     `email_domains`, else the domains of the emails it lists. A guest's outside address, or
     one a person typed themselves, never merges anyone."""
     raw = {}
@@ -243,10 +243,10 @@ _hints: dict[str, dict[str, Any]] = {}  # eid -> the name, account and key a con
 def person_id(
     source: str, account: str | None, name: str | None = None, email: str | None = None
 ) -> str:
-    """The person behind an account (D130): the people.yaml entry that lists the account, else
+    """The person behind an account: the people.yaml entry that lists the account, else
     the one with the email the tool vouches for (Slack, Jira), else a person registered under
     an id derived from that email (so one person met in two tools is one person) or from the
-    account. An account registered before D130 keeps its 8-digit id."""
+    account. An account registered with an 8-digit id, as early versions did, keeps it."""
     account = str(account) if account else None
     if account and (eid := accounts().get((source, account))):
         return eid
@@ -275,13 +275,13 @@ def person_id(
 
 def listed_name(name: str | None) -> str | None:
     """The one person people.yaml lists under this name, else None: for tools that show who
-    spoke by name only (Meet, Zoom, D152)."""
+    spoke by name only (Meet, Zoom)."""
     wanted = " ".join((name or "").split()).casefold()
     found = [e for e, p in roster().items() if " ".join(p["name"].split()).casefold() == wanted]
     return found[0] if len(found) == 1 else None
 
 
-# --- programs with an account (D152) ------------------------------------------------------------
+# --- programs with an account ------------------------------------------------------------
 def bots(graph: str) -> frozenset[str]:
     """Accounts that are programs, not people: GitHub's `…[bot]` ones (dependabot, renovate) and
     the ones people.yaml marks `bot: true`. Their pull requests are in the graph like anyone's,
@@ -294,9 +294,9 @@ def bots(graph: str) -> frozenset[str]:
 
 
 def met_id(key: str) -> str:
-    """The id of the person a key (`email:…` or `source:account`) names: the 8-digit id it was
-    registered under before D130, else a 16-digit one. Two keys on one id are refused loudly:
-    merged, one person would inherit the other's private channels (F9)."""
+    """The id of the person a key (`email:…` or `source:account`) names: the 8-digit id an early
+    version registered it under, else a 16-digit one. Two keys on one id are refused loudly:
+    merged, one person would inherit the other's private channels."""
     met = filestate.cached(directory_file(get_settings().yaan_org_graph), {})
     legacy = eid_for(key)
     if not key.startswith("email:") and legacy in met and met[legacy].get("key") in (None, key):
@@ -323,7 +323,7 @@ def directory(graph: str) -> dict[str, dict[str, Any]]:
 
 
 def unlisted(graph: str) -> list[dict[str, Any]]:
-    """People met in the tools who aren't in people.yaml (`yaan people`, D130), each with the
+    """People met in the tools who aren't in people.yaml (`yaan people`), each with the
     people.yaml entry that would list them: the same id, so their items stay theirs."""
     listed = roster()
     out = []
@@ -348,7 +348,7 @@ def ensure_people(graph: str, eids: Iterable[str | None]) -> list[str]:
 
     known = directory(graph)
     wanted = [e for e in dict.fromkeys(e for e in eids if e) if e not in known and e in _hints]
-    erased = forget.suppressed(wanted, graph) if wanted else set()  # never again (D125)
+    erased = forget.suppressed(wanted, graph) if wanted else set()  # not registered again
     new = []
     for eid in wanted:
         if eid in erased:
@@ -356,12 +356,12 @@ def ensure_people(graph: str, eids: Iterable[str | None]) -> list[str]:
         hint = _hints[eid]
         new.append(
             {"id": eid, "name": hint["name"], "role": None, "location": "", "org": "",
-             "key": hint.get("key")}  # fmt: skip; the key guards the id against collisions (D130)
+             "key": hint.get("key")}  # fmt: skip; the key guards the id against collisions
         )
     if not new:
         return []
     # the API and the worker both register people: a locked read-modify-write, so neither
-    # loses the other's (a lost entry made that person's next items dead letters, D123)
+    # loses the other's (a lost entry would make that person's next items dead letters)
     with filestate.update(directory_file(graph), sort_keys=True) as met:
         met.update({r["id"]: r for r in new if r["id"] not in met})
     db.run("upsert_people", {"rows": new}, graph=graph, readonly=False)
@@ -376,7 +376,7 @@ def metadata(graph: str):
     return Metadata(employees=directory(graph), hierarchy=[], customers=[])
 
 
-# --- customers (D149) --------------------------------------------------------------------------
+# --- customers --------------------------------------------------------------------------
 # A team has no list of customers to load. Its tracker names them, the way connectors.yaml's
 # `customer_pattern` says, so each name a ticket gives is a customer; chat then finds the known
 # ones by name. The id is a hash: it carries no words of the ticket into logs or tombstones.
@@ -394,7 +394,7 @@ def customers_named(events: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
 # --- products and channels from connectors.yaml ------------------------------------------------
 def channel_map(conf: dict[str, Any]) -> dict[str, str]:
     """A tool's mapped channels as {its channel: Yaan channel}. A mapping is a Yaan channel
-    name, or `{channel: <name>, kind: <kind>}` (D116)."""
+    name, or `{channel: <name>, kind: <kind>}`."""
     return {
         str(k): str(v["channel"] if isinstance(v, dict) else v)
         for k, v in (conf.get("channels") or {}).items()
@@ -403,7 +403,7 @@ def channel_map(conf: dict[str, Any]) -> dict[str, str]:
 
 def channel_products(sources: dict[str, dict[str, Any]]) -> dict[str, str]:
     """Yaan channel -> the product it belongs to, where connectors.yaml says: a mapping's own
-    `product`, else its source's. Unnamed channels belong to the top-level `product` (D116)."""
+    `product`, else its source's. Unnamed channels belong to the top-level `product`."""
     out: dict[str, str] = {}
     for name, conf in sources.items():
         if name in ("slack", "discord"):
@@ -464,9 +464,9 @@ def channel_row(channel: str, product: str, kind: str | None = None) -> dict[str
     }
 
 
-# --- who may read what (H1, D109) ---------------------------------------------------------------
+# --- who may read what ---------------------------------------------------------------
 # Slack says which of its channels are private and who is in them (connectors/slack.py syncs
-# it). GitHub and Jira can say it too when `visibility: synced` (D131): a repository's privacy
+# it). GitHub and Jira can say it too when `visibility: synced`: a repository's privacy
 # and collaborators, a Jira project's "Browse projects" holders, read hourly. Every other
 # source declares its audience in connectors.yaml; until it does, nothing from it is shown.
 VISIBILITY = ("everyone", "members", "synced")
@@ -532,7 +532,7 @@ def access_file(graph: str) -> Path:
 
 
 def synced(graph: str | None) -> dict[str, dict[str, Any]]:
-    """What GitHub and Jira said about who may read them (D131): `github:<repo>` and
+    """What GitHub and Jira said about who may read them: `github:<repo>` and
     `jira:<project>` -> {everyone, members, synced_ms}. A key not there is hidden."""
     return filestate.cached(access_file(graph or get_settings().yaan_org_graph), {})
 
@@ -679,7 +679,7 @@ def team_id(name: str) -> str:
 
 
 def set_teams(graph: str, people: list[dict[str, Any]]) -> int:
-    """people.yaml's `team:` as the org chart (D127): a Team node each and MEMBER_OF edges,
+    """people.yaml's `team:` as the org chart: a Team node each and MEMBER_OF edges,
     a person's old team edge removed when they move. Teams are what WORKS_ON, a community's
     team mix and the outside-group alert compare with. Returns how many teams."""
     teams = sorted({p["team"] for p in people if p.get("team")})

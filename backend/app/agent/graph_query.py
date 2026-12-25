@@ -1,4 +1,4 @@
-"""Tool 14 `graph_query`: the guarded text-to-Cypher fallback (9.7; CONTEXT §9.6, §9.11).
+"""Tool 14 `graph_query`: the guarded text-to-Cypher fallback.
 
 For questions no curated tool covers. The model writes one read-only Cypher statement
 against the schema card (docs/schema_card.md); four locks stand between it and the graph:
@@ -21,7 +21,7 @@ from app.config import REPO_ROOT
 MAX_LIMIT = 200
 MAX_HOPS = 6
 TIMEOUT_MS = 2000
-MAX_ATTEMPTS = 3  # the first try plus 2 retries with the error text (§9.6)
+MAX_ATTEMPTS = 3  # the first try plus 2 retries with the error text
 MAX_VALUE_CHARS = 500
 WRITE_WORDS = re.compile(
     r"\b(CREATE|MERGE|SET|DELETE|DETACH|REMOVE|DROP|FOREACH|LOAD|GRANT|DENY|REVOKE)\b", re.I
@@ -36,7 +36,7 @@ READ_PROCEDURES = (
 )
 STRING = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"")
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
-# strings and quoted names first, so the // of a link in one isn't taken for a comment (D153)
+# strings and quoted names first, so the // of a link in one isn't taken for a comment
 STRING_OR_COMMENT = re.compile(rf"(?P<keep>{STRING.pattern}|`[^`]*`)|{COMMENT.pattern}", re.S)
 UNBOUNDED = re.compile(r"\*\s*\]|\*\s*\d*\s*\.\.\s*\]")
 HOPS = re.compile(r"\*\s*\d*\s*\.\.\s*(\d+)\s*\]|\*\s*(\d+)\s*\]")

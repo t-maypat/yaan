@@ -1,4 +1,4 @@
-"""Phase 8.3: the authority policy's three outcomes (R1-3)."""
+"""The authority policy's three outcomes."""
 
 import pytest
 
@@ -47,7 +47,7 @@ def test_unknown_kind_fails_loudly():
         decide("feature_status", Facts("eid_a", "Product Manager"))  # type: ignore[arg-type]
 
 
-# --- authority, not titles (D102) ------------------------------------------------------------
+# --- authority, not titles ------------------------------------------------------------
 def test_herb_titles_map_to_authority_and_an_explicit_one_wins():
     assert policy.authority_of("Engineering Lead") == "lead"
     assert policy.authority_of("QA Specialist") == "qa"

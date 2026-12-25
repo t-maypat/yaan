@@ -1,4 +1,4 @@
-"""The answer agent's tool-calling loop (Phase 9.0; spec docs/CONTEXT.md §9.6).
+"""The answer agent's tool-calling loop.
 
 Plain code, no agent framework: ask the model, run the tools it calls (all results go back
 in one message), repeat until it writes the final JSON answer, at most 8 tool calls. Then the
@@ -6,7 +6,7 @@ deterministic validator checks every citation; one repair round, then whatever s
 dropped, and an answer with nothing left becomes an abstention. The history is append-only,
 so Haiku 5.5's thinking blocks stay valid and the prompt cache keeps hitting.
 
-`on_event(name, data)` (Phase 12, R1-8) streams a fixed sequence for the UI: `tool_call` and
+`on_event(name, data)` streams a fixed sequence for the UI: `tool_call` and
 `tool_result` per tool, then `answer`, `citations` and `subgraph` (the evidence around the
 cited artifacts). The answer itself is the same with or without a listener.
 """
@@ -30,11 +30,11 @@ from app.agent.prompts import repair_message, system_prompt, user_message
 MAX_TOOL_CALLS = 8
 MAX_TURNS = 12
 MAX_RESULT_CHARS = 60_000  # one tool result; product lists stay well under it
-# All of one answer's tool results together (D153). llm.py refuses a prompt past the size where the
-# model's price doubles, so five long results ended a question in an error, with every turn before
-# it paid for. What is left is measured as that guard measures it (`prompt_room`), and results are
-# cut to it, keeping ANSWER_RESERVE for the answer and its repair. Org mode only: no answer of the
-# demo or the evaluation came near, and their cached turns depend on the bytes.
+# All of one answer's tool results together. llm.py refuses a prompt past the size where the
+# model's price doubles, so a few long results could end a question in an error after its earlier
+# turns were paid for. Results are cut to the room left (`prompt_room`), keeping ANSWER_RESERVE for
+# the answer and its repair. Org mode only: the demo and the evaluation never come near the limit,
+# and their cached turns depend on the exact bytes.
 ANSWER_RESERVE = 40_000
 LEAST_ROOM = 2_000  # less than this left: no more tools, answer
 ARTIFACT_ID = re.compile(r"^(msg|mtg|chat|doc|pr|url):")
@@ -59,16 +59,16 @@ class Cancelled(Exception):
 def call_tool(
     name: str, args: dict[str, Any], scope: tools.Scope, allowed: frozenset[str] | None = None
 ) -> dict:
-    """Run one tool from the registry (R2). The question's product and as-of moment fill in
+    """Run one tool from the registry. The question's product and as-of moment fill in
     when the model passes null; a tool outside this answer's toolset is refused, and so is
     a product id the graph doesn't have, which would otherwise quietly return nothing (the
-    model once sent '">' there, D070)."""
+    model once sent '">' there)."""
     tool = tools.REGISTRY.get(name)
     if tool is None or (allowed is not None and name not in allowed):
         raise ToolError(f"unknown tool {name!r}")
     # The answer model's tools are strict, but an MCP client's calls aren't: check every
     # call against the tool's own schema, so a missing or mistyped argument comes back as
-    # an error the caller can fix instead of a KeyError deep in a handler (D098).
+    # an error the caller can fix instead of a KeyError deep in a handler.
     if problem := tools.input_problem(tool.spec, args):
         raise ToolError(f"{name}: {problem}")
     given = args.get("product_id")
@@ -81,11 +81,11 @@ def call_tool(
             )
     product = given or scope.product_id
     if tool.needs_product and not product:
-        product = tools.only_product(scope.graph)  # most teams have one (D151)
+        product = tools.only_product(scope.graph)  # most teams have one
     if tool.needs_product and not product:
         try:
             known = f", one of: {', '.join(sorted(tools.product_ids(scope.graph)))}"
-        except Exception:  # the graph can't list them: the advice stands without the list
+        except Exception:  # the product list is a help, not required for the message
             known = ""
         raise ToolError(f"{name} needs a product: pass product_id{known}")
     try:
@@ -106,8 +106,8 @@ def collect(
     """Record every artifact a tool returned, with its texts (what citations may quote), in
     `urls` each artifact's own url (for validator.autocite), in `related` the artifacts
     nested in one another's rows, both ways: a PR and the PR that reverted it (for
-    validator.reattribute, D070), and in `facts` the other values of its row, such as its
-    author's id or its PR number: the record an answer's ids must come from (D099)."""
+    validator.reattribute), and in `facts` the other values of its row, such as its
+    author's id or its PR number: the record an answer's ids must come from."""
 
     def link(aid: str) -> None:
         if related is not None and parent and parent != aid:
@@ -143,7 +143,7 @@ def collect(
 def row_facts(value: Any, facts: dict[str, set[str]]) -> None:
     """Artifacts listed in one row that is not itself an artifact (an issue with its report
     messages, a ranked person with the PRs counted) share that row's values: the issue's
-    companies, the person's id. A sentence citing the report may name them (D099)."""
+    companies, the person's id. A sentence citing the report may name them."""
 
     def is_artifact(v: Any) -> bool:
         aid = v.get("artifact_id") or v.get("id")
@@ -183,7 +183,7 @@ def row_facts(value: Any, facts: dict[str, set[str]]) -> None:
 
 
 def fence(value: Any) -> Any:
-    """Neutralize artifact tags inside tool data, as the baseline does (§9.6)."""
+    """Neutralize artifact tags inside tool data, as the baseline does."""
     if isinstance(value, str):
         return value.replace("</artifact", "&lt;/artifact").replace("<artifact", "&lt;artifact")
     if isinstance(value, dict):
@@ -239,7 +239,7 @@ def run_tools(
             state["calls"] += 1
             try:
                 out = call_tool(use["name"], use["input"], scope, allowed)
-                if state.get("access"):  # W7: what the viewer can't see never reaches the model
+                if state.get("access"):  # what the viewer can't see never reaches the model
                     out, hidden = state["access"].redact(out)
                     state["hidden"] |= hidden
                 collect(
@@ -308,27 +308,27 @@ def answer(
     """Answer one question with the tools, validated citations, or an abstention.
 
     `cancel`, once set, stops the answer before its next model turn (raises Cancelled), so
-    a closed browser tab stops spending (D098).
+    a closed browser tab stops spending.
 
-    `viewer_id` (W7, D077) answers as that person: every tool result is redacted to what they
+    `viewer_id` answers as that person: every tool result is redacted to what they
     may see, `graph_query` is left out (its free-form rows can't be redacted by id), and the
     result says how many sources were hidden. None = no filtering. `audience` scopes the
     answer to a set of readers instead (`access.Access.audience`): a Slack answer posted in a
-    channel may use only what everyone there can read (D109).
+    channel may use only what everyone there can read.
 
-    `as_of_ms` answers for the state at that moment (the Timeline's slider, 12.4): the
+    `as_of_ms` answers for the state at that moment (the Timeline's slider): the
     status tools use it unless the model names another date. `toolset` limits the tools,
-    for the Yaan − graph tools ablation (`tools.SEARCH_ONLY`, 9.8); the prompt follows it.
+    for the Yaan − graph tools ablation (`tools.SEARCH_ONLY`); the prompt follows it.
 
-    `payer` is the person the model calls are charged to (their daily budget in org mode,
-    D124): the signed-in asker, whoever they answer as.
+    `payer` is the person the model calls are charged to (their daily budget in org mode): the
+    signed-in asker, whoever they answer as.
     """
     product_id = product_id or tools.only_product(graph)
     names = list(toolset) if toolset else [t["name"] for t in tools.TOOL_SPECS]
     scoped = audience or (access.Access(viewer_id, graph) if viewer_id else None)
     if scoped:
         names = [n for n in names if n != "graph_query"]
-    if scoped and scoped.outsiders:  # the others name staff, roles and rankings (D147)
+    if scoped and scoped.outsiders:  # the others name staff, roles and rankings
         names = [n for n in names if n in tools.SEARCH_ONLY]
     specs = [tools.REGISTRY[n].spec for n in names]
     system = system_prompt(names)
@@ -383,7 +383,7 @@ def answer(
         raise llm.LLMError(f"no final answer after {MAX_TURNS} turns")
 
     def check(candidate: dict[str, Any]) -> tuple[dict[str, Any], validator.Report, list[int]]:
-        """Re-point quotes that sit in a related artifact (D070), then validate, both against
+        """Re-point quotes that sit in a related artifact, then validate, both against
         the tool rows plus the full graph text of each artifact involved."""
         texts = {**state["texts"]}
 
@@ -424,7 +424,7 @@ def answer(
             turn = ask()
         except llm.CacheOnly:
             # A public demo replays cached turns only. A repair it never saw (the validator
-            # found a new problem) can't run there: what fails is dropped below (D099).
+            # found a new problem) can't run there: what fails is dropped below.
             turn, repair_skipped = None, "cache-only"
         if turn is not None and not turn.tool_uses:  # a repair calling tools is ignored
             final, autocited = validator.autocite(parse(turn), state["urls"], state["texts"])
@@ -455,7 +455,7 @@ def answer(
         "hidden_sources": len(state["hidden"]),
         "trace": state["trace"],
         # the model's first final answer, before autocite, repair and dropping: scoring it
-        # gives the Yaan − citation validator ablation from the same run (R2, W2)
+        # gives the Yaan − citation validator ablation from the same run
         "unvalidated": unvalidated,
         "validator": {
             "first_problems": first_problems,
@@ -484,7 +484,7 @@ def answer(
     if on_event is not _quiet:
         ids = sorted({c["artifact_id"] for c in out["citations"]})
         around = evidence_subgraph(ids, graph)
-        if scoped:  # a fresh read of the graph: what it reaches may be hidden from them (D147)
+        if scoped:  # read from the graph again, so it may hold what this viewer can't see
             around = scoped.redact(around)[0]
         on_event("subgraph", around)
     return out

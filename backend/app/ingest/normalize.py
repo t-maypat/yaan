@@ -1,14 +1,12 @@
-"""S1 Normalize. Built in Phase 2.
+"""S1 Normalize.
 
 HERB records -> data/normalized/<product>/artifacts.jsonl, ordered by ts_ms. Row:
 {id, kind, product_hint, channel_id, ts_ms, author_eid?, participants?, title?, text,
-url?, raw_ref}. IDs per CONTEXT §9.2; times as UTC epoch ms plus ISO strings.
-Spec: docs/CONTEXT.md §9.3 (S1).
+url?, raw_ref}. IDs are `<kind>:<HERB id>`; times as UTC epoch ms plus ISO strings.
 
-Beyond the §9.3 row: `ts_iso`, `external` and `system` flags (D024), and `meta` for the
+Also `ts_iso`, `external` and `system` flags, and `meta` for the
 fields only one kind has (PR state and reviews, doc type and version, …). Text is kept
 verbatim, Slack markup included, so later quotes stay exact substrings of it.
-Decisions: D022 (zone-less times are UTC), D023 (Link ids), D024 (distractors kept).
 """
 
 import hashlib
@@ -54,7 +52,7 @@ class Artifact(BaseModel):
 
 
 def parse_ts(value: str) -> tuple[int, str]:
-    """HERB time (no zone, D022) -> (UTC epoch ms, ISO string with Z). Strict format."""
+    """HERB time (no zone) -> (UTC epoch ms, ISO string with Z). Strict format."""
     moment = datetime.strptime(value, HERB_TIME).replace(tzinfo=UTC)
     return int(moment.timestamp() * 1000), f"{value}Z"
 
@@ -71,7 +69,7 @@ def eid_or_none(login: str) -> str | None:
 
 
 def link_id(link: str) -> str:
-    """D023: a Link is keyed by its normalized address, shared across products."""
+    """A Link is keyed by its normalized address, shared across products."""
     parts = urlsplit(link.strip())
     key = f"{parts.scheme.lower()}://{parts.netloc.lower()}{parts.path.rstrip('/')}"
     if parts.query:
@@ -206,7 +204,7 @@ def normalize_product(product: Product) -> tuple[list[Artifact], dict[str, int]]
     dropped = 0
     for i, u in enumerate(product.urls):
         lid = link_id(u.link)
-        if lid in links:  # D023: first row per link wins
+        if lid in links:  # first row per link wins
             dropped += 1
             continue
         links[lid] = Artifact(
@@ -232,7 +230,7 @@ def normalize_product(product: Product) -> tuple[list[Artifact], dict[str, int]]
 
 
 def sort_key(index: int, row: Artifact) -> tuple[bool, int, int, int]:
-    """D024: by time (timeless rows last), then kind, then HERB's file order."""
+    """By time (timeless rows last), then kind, then HERB's file order."""
     return (row.ts_ms is None, row.ts_ms or 0, KINDS.index(row.kind), index)
 
 

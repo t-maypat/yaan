@@ -1,15 +1,13 @@
-"""S2 Structural load (no LLM). Built in Phase 3.
+"""S2 Structural load (no LLM).
 
 People, teams, orgs, customers, companies, channels and artifacts; AUTHORED, ATTENDED,
 IN_CHANNEL, REPLY_TO, IN_PRODUCT and REVIEWED edges; structural PR status decisions
 (origin='structural'). Batched UNWIND/MERGE, idempotent.
-Spec: docs/CONTEXT.md §9.2, §9.3 (S2).
 
-Rows are built in plain Python from metadata/*.json and the normalized artifacts
-(Phase 2), then each list goes to one query file: nodes first, then edges, so every edge
+Rows are built in plain Python from metadata/*.json and the normalized artifacts,
+then each list goes to one query file: nodes first, then edges, so every edge
 query finds both ends. Every query MERGEs on a deterministic id, so loading twice gives
-the same graph. HERB has no threads, so there are no REPLY_TO edges (herb_format.md).
-Decisions: D026 (teams), D027 (no unique constraints), D028 (PR chains), D029 (products).
+the same graph. HERB has no threads, so there are no REPLY_TO edges.
 """
 
 import hashlib
@@ -89,7 +87,7 @@ def slug(text: str) -> str:
     return "".join(ch for ch in text.lower() if ch.isalnum())
 
 
-# --- org structure (D026) ------------------------------------------------------------------
+# --- org structure ------------------------------------------------------------------
 def org_rows(meta: Metadata) -> dict[str, list[dict[str, Any]]]:
     """Orgs, teams (one per VP group), people, MEMBER_OF, PART_OF and REPORTS_TO rows."""
     rows: dict[str, list[dict[str, Any]]] = {
@@ -151,7 +149,7 @@ def customer_rows(meta: Metadata) -> dict[str, list[dict[str, Any]]]:
     }
 
 
-# --- products and channels (D029) ----------------------------------------------------------
+# --- products and channels ----------------------------------------------------------
 def channel_rows(product: str, artifacts: list[Artifact]) -> tuple[list[dict], list[str]]:
     """Channels of one product, and the product's codenames found in renamed channels."""
     channels: dict[str, dict[str, Any]] = {}
@@ -179,7 +177,7 @@ def channel_rows(product: str, artifacts: list[Artifact]) -> tuple[list[dict], l
     return list(channels.values()), sorted(codenames)
 
 
-# --- PR status chains (D028) ---------------------------------------------------------------
+# --- PR status chains ---------------------------------------------------------------
 def pr_status_chain(pr: Artifact) -> list[dict[str, Any]]:
     """The `pr:<id>/status` decision chain from a PR's fields and review times.
 
@@ -188,7 +186,7 @@ def pr_status_chain(pr: Artifact) -> list[dict[str, Any]]:
     the PR are clamped to its creation; every step is at least 1 ms after the previous one.
 
     A tool that says when the PR was merged, closed or reopened, and by whom (`history`, from
-    GitHub and GitLab, D148) is believed instead: a PR approved on the 3rd and merged on the
+    GitHub and GitLab) is believed instead: a PR approved on the 3rd and merged on the
     20th is not merged on the 10th. A review of a merged or closed PR changes nothing.
     """
     herb_id = pr.id.removeprefix("pr:")
@@ -257,14 +255,14 @@ def artifact_row(a: Artifact, observed_ms: int) -> dict[str, Any]:
         "url": a.url,
         "ts_ms": a.ts_ms,
         "ts_iso": a.ts_iso,
-        "product_id": None if a.kind == "link" else a.product_hint,  # links are shared (D023)
+        "product_id": None if a.kind == "link" else a.product_hint,  # links are shared
         "external": a.external,
         "raw_ref": a.raw_ref,
         "observed_ms": observed_ms,
     }
     if a.kind == "message":
         row |= {"channel_id": a.channel_id, "system": a.system}
-        row["thread_id"] = a.meta.get("thread_id")  # a reply names its root (D126); HERB's don't
+        row["thread_id"] = a.meta.get("thread_id")  # a reply names its root; HERB's don't
     elif a.kind == "meeting":
         row["document_type"] = a.meta["document_type"]
     elif a.kind == "meeting_chat":
@@ -275,7 +273,7 @@ def artifact_row(a: Artifact, observed_ms: int) -> dict[str, Any]:
     elif a.kind == "pr":
         keys = ("repo", "number", "state", "merged")
         row |= {k: a.meta[k] for k in keys}
-        if a.meta.get("paths"):  # the directories a team's pull request changed (D152)
+        if a.meta.get("paths"):  # the directories a team's pull request changed
             row["paths"] = a.meta["paths"]
     return row
 
@@ -363,7 +361,7 @@ def build_rows(
 
 
 def dedupe_links(rows: dict[str, list[dict[str, Any]]]) -> None:
-    """A link shared by several products is one node: keep its first row (D023)."""
+    """A link shared by several products is one node: keep its first row."""
     seen: set[str] = set()
     unique = []
     for row in rows["upsert_links"]:

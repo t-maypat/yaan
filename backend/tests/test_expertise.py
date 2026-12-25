@@ -1,5 +1,6 @@
-"""Phase 10 expertise (D059): areas, degree-of-authorship, truck factor. Pure functions first,
-checked against hand-computed values; then the derive step on the Sentinel's invented company."""
+"""Expertise: areas, degree-of-authorship, truck factor. Pure functions first,
+checked against hand-computed values; then the derive step on the Sentinel's invented company.
+"""
 
 import math
 from pathlib import Path
@@ -53,7 +54,7 @@ def test_a_compound_component_splits_only_into_known_components():
 
 
 def test_a_pull_request_is_about_the_code_it_changed():
-    """D152: two telling names deep, layout directories not counted; tests and docs only when
+    """Two telling names deep, layout directories not counted; tests and docs only when
     nothing else changed; a change across the whole repository is about none of it."""
     assert ex.code_areas(["backend/app/connectors/jira.py", "backend/app/connectors/x/y.py"]) == [
         "backend/app/connectors"
@@ -182,7 +183,7 @@ def test_derive_writes_areas_knows_and_the_truck_factor(empty_graph):
 
 @pytest.mark.db
 def test_a_rebuild_never_empties_the_layers_and_drops_what_went_stale(empty_graph, monkeypatch):
-    """D112: expertise, USES and precedents are rewritten in place, then what the rebuild
+    """Expertise, USES and precedents are rewritten in place, then what the rebuild
     didn't write goes. Before every write statement of a second rebuild, a reader still finds
     Areas, KNOWS and USES; an Area that no longer has work goes once the rebuild is done."""
     db.run_text(FIXTURE.read_text(encoding="utf-8"), label="f", graph=empty_graph, readonly=False)
@@ -281,7 +282,7 @@ def test_who_knows_names_the_expert_the_owner_and_the_evidence(empty_graph):
         }
     ]
     assert {o["id"] for o in area["listed_owners"]} == {"eid_c3"} and area["single_expert"]
-    [owner] = area["listed_owners"]  # the report message backs "listed owner" with a quote (D074)
+    [owner] = area["listed_owners"]  # the report message backs "listed owner" with a quote
     assert owner["artifact_id"] == "msg:r1" and owner["text"]
     assert area["owner_is_expert"] and "owner_to_expert" not in area
     assert out["truck_factor"]["value"] == 1 and "connectors" not in out

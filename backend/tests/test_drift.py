@@ -1,5 +1,6 @@
-"""HERB-Drift (13.1) and the Yaan − validator variant (R2): loading, summaries, table cells.
-No LLM: verdicts are written by hand."""
+"""HERB-Drift and the Yaan − validator variant: loading, summaries, table cells.
+No LLM: verdicts are written by hand.
+"""
 
 import json
 

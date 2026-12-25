@@ -1,4 +1,4 @@
-"""Sentinel engine (11.1): decision changes -> Alert nodes. Spec: docs/CONTEXT.md §9.4-9.5, D054.
+"""Sentinel engine: decision changes -> Alert nodes.
 
 Runs after every fold (batch `yaan ingest --stages fold derive sentinel`, or the live path),
 over the whole extracted layer, so one code path serves both:
@@ -12,7 +12,7 @@ over the whole extracted layer, so one code path serves both:
    edges are re-linked on every run;
 5. an open alert whose change is gone after a rebuild becomes `withdrawn`. Nothing is deleted.
 
-The live path judges only the decision chains its fold changed (`topics`, D112): the same
+The live path judges only the decision chains its fold changed (`topics`): the same
 rules, found from the topic index, and only those topics' alerts can be withdrawn. Key-person
 and bus-factor alerts read the derived layer, so they come with the full run, which the
 periodic job (`live.derive_if_due`) and the batch make.
@@ -37,9 +37,9 @@ RULES: dict[tuple[str, str, str], tuple[str, str]] = {
     ("pr_action", "to_merge", "reverted"): ("reversal", "medium"),
     ("pr_action", "to_close", "to_merge"): ("reversal", "medium"),
 }
-BULK_ROWS = 1_000_000  # the full run's whole-graph reads: fail loudly past this, never cut (D115)
+BULK_ROWS = 1_000_000  # the full run's whole-graph reads: fail loudly past this, never cut
 BULK_TIMEOUT_MS = 120_000
-CONFLICT = ("conflict", "high")  # an unauthorized claim against an active decision (§9.4 rule 5)
+CONFLICT = ("conflict", "high")  # an unauthorized claim against an active decision
 LOAD_ORDER = (
     "upsert_alerts",
     "link_alert_flags",
@@ -63,7 +63,7 @@ def judge(change: dict[str, Any]) -> tuple[str, str] | None:
     """The alert kind and severity for one change, or None for normal progress."""
     if change["change"] == "conflict":
         return CONFLICT
-    if change["change"] == "outside_group":  # dismissed outside the area's working group (D064)
+    if change["change"] == "outside_group":  # dismissed outside the area's working group
         return ("outside_group", "medium")
     return RULES.get((change["kind"], change["from_value"], change["to_value"]))
 
@@ -119,7 +119,7 @@ def run(
     else:
         full = {"cap": BULK_ROWS, "graph": graph, "timeout_ms": BULK_TIMEOUT_MS}
         changes = db.run_all("sentinel_changes", {}, **full)
-        # dismissals by someone outside the area's working group (CDLP, D064); none before derive
+        # dismissals by someone outside the area's working group (CDLP); none before derive
         changes += db.run_all("outside_decisions", {}, **full)
     rows: dict[str, list[dict[str, Any]]] = {name: [] for name in LOAD_ORDER}
     seen: set[str] = set()
@@ -189,7 +189,7 @@ def run(
         if rows[name]:
             result = db.run(name, {"rows": rows[name]}, graph=graph, readonly=False)
             report[name] = {"rows": len(rows[name]), **result.stats}
-    # a rebuild recreates the flagged decisions: re-link CAUSED to the responses (11.4)
+    # a rebuild recreates the flagged decisions: re-link CAUSED to the responses
     report["link_alert_caused"] = {
         "rows": 0,
         **db.run("link_alert_caused", {}, graph=graph, readonly=False).stats,
@@ -220,7 +220,7 @@ MIN_SOLE_AREAS = 3  # a key person is the only author of at least this many area
 
 
 def key_person_alerts(graph: str | None, now_ms: int, now_iso: str) -> list[tuple[dict, dict]]:
-    """11.5 (D062): one `key_person` alert per person who is first in a product's truck-factor
+    """One `key_person` alert per person who is first in a product's truck-factor
     order and the only author of >= MIN_SOLE_AREAS areas; `bus_factor` (high) when that
     product's truck factor is 1. Dated on HERB's clock (the products' last artifact)."""
     rows = db.run_all("key_people", {}, cap=BULK_ROWS, graph=graph, timeout_ms=BULK_TIMEOUT_MS)
@@ -304,7 +304,7 @@ def list_alerts(
     limit: int = 200,
 ) -> list[dict[str, Any]]:
     """The Inbox's alerts, newest change first (the newest `limit`). `alert_id` and
-    `artifact_id` find one alert, or an artifact's alerts, at any age (D098)."""
+    `artifact_id` find one alert, or an artifact's alerts, at any age."""
     params = {
         "status": status,
         "product_id": product_id,
@@ -320,5 +320,5 @@ def list_alerts(
 
 
 def alert_actions(alert_id: str, *, graph: str | None = None) -> list[dict[str, Any]]:
-    """The drafted actions for one alert (11.3)."""
+    """The drafted actions for one alert."""
     return db.run("alert_actions", {"alert_id": alert_id, "limit": 50}, graph=graph).rows

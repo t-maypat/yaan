@@ -1,5 +1,6 @@
-"""The limits and guards the December review asked for (D153): what one answer may read, one
-budget for every door, a statement whose strings hold comments, and the demo's policy file."""
+"""The limits and guards the December review asked for: what one answer may read, one
+budget for every door, a statement whose strings hold comments, and the demo's policy file.
+"""
 
 import json
 import threading

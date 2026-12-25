@@ -1,4 +1,4 @@
-// upsert_areas.cypher — Area nodes (10.0, D059): a product's bug-report components and development work items, the units of expertise and of the truck factor
+// upsert_areas.cypher — Area nodes: a product's bug-report components and development work items, the units of expertise and of the truck factor
 UNWIND $rows AS r
 MERGE (a:Area:Entity {id: r.id})
 SET a.name = r.name, a.kind = r.kind, a.product_id = r.product_id, a.aliases = r.aliases,

@@ -2,7 +2,7 @@
   "name": "yaan-frontend",
   "private": true,
   "version": "0.1.0",
-  "description": "Yaan's web UI (Phase 12): the Ask pane, the evidence graph and, with the Sentinel, the Inbox.",
+  "description": "Yaan's web UI",
   "type": "module",
   "scripts": {
     "dev": "vite",

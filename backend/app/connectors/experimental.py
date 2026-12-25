@@ -1,8 +1,8 @@
-"""What the eight later connectors share (D090): an httpx client with loud errors, the channel
+"""What the eight later connectors share: an httpx client with loud errors, the channel
 lookup, and the two artifact shapes they emit.
 
 Every module built on this was written from the vendor's API reference, is unit-tested against
-payloads copied from it, and was checked against the live service (D145). They are OFF unless
+payloads copied from it, and was checked against the live service. They are OFF unless
 all of a connector's env vars are set (`runner.configured`). The connectors README lists them.
 """
 
@@ -43,7 +43,7 @@ class HttpConnector:
 
     def _req(self, method: str, path: str, *, text: bool = False, **kw: Any) -> Any:
         r = self.http.request(method, path, **kw)
-        if r.status_code >= 400:  # loud, with the vendor's message (and when to come back)
+        if r.status_code >= 400:  # raise with the vendor's message and any Retry-After
             raise base.http_error(self.label, method, path, r)
         return r.text if text else r.json()
 

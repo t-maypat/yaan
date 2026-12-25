@@ -1,6 +1,7 @@
-"""Connector core (17.2, D074): maps and personas, one sync round, write-back of approved
+"""Connector core: maps and personas, one sync round, write-back of approved
 actions. Fake connectors and a faked live path: no network, no LLM. The two write-back
-queries run on the real server (marked db)."""
+queries run on the real server (marked db).
+"""
 
 import time
 
@@ -62,7 +63,7 @@ def test_who_an_item_is_by_label_then_map_then_default():
 
 
 def test_who_a_ticket_is_for_is_what_connectors_yaml_says(monkeypatch):
-    """D149: a pattern's first group is the name, tidied, each once. Without a pattern a team
+    """A pattern's first group is the name, tidied, each once. Without a pattern a team
     has no customers: nothing is guessed. The demo's are HERB's ids."""
     text = "Customer: Hooli Inc.\nCustomer: Acme, Ltd\nAlso: CUST-0003.\nCustomer: Hooli Inc."
     by_line = {"customer_pattern": r"Customer: ([^\n]+)"}
@@ -144,7 +145,7 @@ def test_a_sync_round_ingests_new_and_newer_items_once(offline, monkeypatch):
     assert {r["id"]: r["why"] for r in first["refused"]} == {
         msg(2).id: "not labeled [synthetic demo]",
     }
-    # refused by the live path: kept as a dead letter, with the item, not dropped (D107)
+    # refused by the live path: kept as a dead letter, with the item, not dropped
     assert [r["why"] for r in first["dead"]] == ["LiveError: unknown author"]
     assert offline == [(msg(3).id, "LiveError", 1)]
     assert calls == [(msg(1).id, False, events), (msg(3).id, False, None)]
@@ -223,7 +224,7 @@ def test_a_tool_that_fails_to_answer_waits_and_the_others_go_on(offline, monkeyp
     (waiting,) = report["waiting"]
     assert (waiting["source"], waiting["why"]) == ("jira", "ConnectorError: Jira GET /search: 503")
     assert [r["id"] for r in report["ingested"]] == [msg(1).id]
-    # D132: it backs off on its own (30 s, doubling), without one call meanwhile
+    # it backs off on its own (30 s, doubling), without one call meanwhile
     again = runner.sync([down], "lore_demo")
     assert len(calls) == 1 and again["waiting"][0]["retry_at"] == waiting["retry_at"]
     mine = runner.load_state("lore_demo")["jira"]
@@ -258,7 +259,7 @@ def test_seen_versions_are_kept_a_day_behind_the_cursor_and_state_writes_are_ato
     day = runner.KEEP_SEEN_MS
     fake = Fake("slack", [Item(msg(1), updated_ms=10), Item(msg(2), updated_ms=10 + 2 * day)])
     runner.sync([fake], "lore_demo")
-    # both, while the source still returns both (D150); then only what is near the cursor
+    # both, while the source still returns both; then only what is near the cursor
     assert set(runner.load_state("lore_demo")["slack"]["seen"]) == {msg(1).id, msg(2).id}
     runner.sync([fake], "lore_demo")
     assert set(runner.load_state("lore_demo")["slack"]["seen"]) == {msg(2).id}
@@ -266,7 +267,7 @@ def test_seen_versions_are_kept_a_day_behind_the_cursor_and_state_writes_are_ato
 
 
 def test_what_the_graph_holds_at_a_version_is_not_read_again(offline, monkeypatch):
-    """D150: the graph says what is in. With connectors.json lost, or a backfill going back over
+    """The graph says what is in. With connectors.json lost, or a backfill going back over
     a year, an item already there at its version costs nothing; a newer one replaces it."""
     calls = []
 
@@ -309,7 +310,7 @@ def test_a_round_stopped_halfway_keeps_what_is_in_and_loses_nothing(offline, mon
 
 
 def test_a_graph_from_before_the_cursor_is_read_again_from_where_it_was(offline, monkeypatch):
-    """D150: FalkorDB crashed and came back from its last save, a minute older than
+    """FalkorDB crashed and came back from its last save, a minute older than
     connectors.json. Everything after that save was gone for good."""
     monkeypatch.setattr(org, "active", lambda: True)
     monkeypatch.setattr(runner, "prepare", lambda graph, connectors=None: {})
@@ -345,7 +346,7 @@ def test_a_graph_from_before_the_cursor_is_read_again_from_where_it_was(offline,
 
 
 def test_each_alert_gets_one_card_even_when_slack_refuses_one(offline, monkeypatch):
-    """D150: remembered only after the last card, one refusal posted every other card again,
+    """Remembered only after the last card, one refusal posted every other card again,
     every 30 seconds."""
     found = [{"id": f"alert:{n}", "artifact_id": msg(n).id, "ts_ms": n} for n in range(1, 5)]
     monkeypatch.setattr(base, "public_alert", lambda alert, graph: alert)
@@ -385,7 +386,7 @@ def test_a_first_read_of_old_history_posts_no_old_cards(offline, monkeypatch):
 
 
 def test_a_long_round_shows_that_the_worker_is_alive(offline, monkeypatch):
-    """D150: the heartbeat was written after each round, so a first read of an hour looked like
+    """The heartbeat was written after each round, so a first read of an hour looked like
     a worker that died, and the container was marked unhealthy."""
     monkeypatch.setattr(obs, "on_progress", runner.working("lore_demo"))
     obs.progress("jira: 400 of 3000 items")
@@ -409,7 +410,7 @@ def test_the_heartbeat_says_whether_the_loop_is_alive(offline):
     assert beat["status"] == "waiting"
     late = beat["next_by_ms"] + runner.HEARTBEAT_GRACE_MS + 1
     assert runner.worker_health("lore_demo", now_ms=late)["status"] == "stale"
-    # why it waits is part of the beat, so a paused extraction isn't silent (D124)
+    # why it waits is part of the beat, so a paused extraction isn't silent
     runner.beat("lore_demo", healthy=False, pause_s=60, waiting="slack: SpendCapReached: cap")
     assert runner.worker_health("lore_demo")["why"] == "slack: SpendCapReached: cap"
 
@@ -435,7 +436,7 @@ def test_deliver_hands_each_action_to_the_tool_that_holds_its_target(monkeypatch
     assert [(s["id"], s["via"]) for s in sent] == [("act:2", "slack")]
     assert [m["id"] for m in marked] == ["act:2"]
     # the ticket comment reached GitHub but Notion failed: not marked sent, so the next round
-    # sends it again (GitHub's copy is found by its marker, D110)
+    # sends it again (GitHub's copy is found by its marker)
     why = "notion: ConnectorError: token expired"
     assert unsent == [
         {"id": "act:1", "kind": "ticket_comment", "why": why},
@@ -463,7 +464,7 @@ def test_actions_to_send_lists_approved_unsent_and_marking_removes_them(empty_gr
         "-[:FOR]->(done),"
         " (:Action {id: 'act:3', kind: 'doc_fix', status: 'approved', decided_ms: 1,"
         " target_id: 'msg:synthetic-slack-1'})-[:FOR]->(done),"
-        # approved, but its response is still being written (D110): not sent yet
+        # approved, but its response is still being written: not sent yet
         " (:Action {id: 'act:4', kind: 'doc_fix', status: 'approved', decided_ms: 0,"
         " target_id: 'msg:synthetic-slack-2'})-[:FOR]->(busy)",
         label="actions",
@@ -533,7 +534,7 @@ def test_a_dead_letter_keeps_its_item_and_retry_replays_it(empty_graph, monkeypa
 
 
 def test_a_first_sync_reaches_back_backfill_days_not_the_whole_history():
-    """D114: a connector's first cursor is `backfill_days` ago (30 by default, per source)."""
+    """A connector's first cursor is `backfill_days` ago (30 by default, per source)."""
     day = 86_400_000
     plain = Fake("slack")
     plain.maps = Maps(product="Widget", default_person=None, sources={})
@@ -566,7 +567,7 @@ def test_a_backfill_is_a_dry_run_with_its_cost_until_told_to_spend(offline, monk
 
 
 def test_a_backfill_reaches_back_in_every_repository(offline, monkeypatch):
-    """D150: with several repositories the cursor moved under the tool's name, which none of
+    """With several repositories the cursor moved under the tool's name, which none of
     them reads, and the quote showed the last one's only: nothing older ever came in."""
     monkeypatch.setattr(
         live,
@@ -605,7 +606,7 @@ def test_estimating_an_extraction_calls_no_model(empty_graph, monkeypatch):
 
 
 def test_a_tool_reads_several_repos_projects_or_pages_each_with_its_own_cursor(monkeypatch):
-    """D118: connectors.yaml lists them; each is its own connector and cursor. A single one
+    """Connectors.yaml lists them; each is its own connector and cursor. A single one
     keeps the tool's name as its cursor key, so an existing cursor carries over."""
     from types import SimpleNamespace
 
@@ -640,21 +641,20 @@ def test_a_tool_reads_several_repos_projects_or_pages_each_with_its_own_cursor(m
 
 
 def test_a_slow_fold_is_said_out_loud_and_on_the_heartbeat(offline):
-    """Review F3: the fold re-reads a product's whole history every round. Until the
-    incremental fold (the review's Phase 1), a fold over FOLD_WARN_MS is a warning on the
-    heartbeat and /health, before the writer lock starves (D128)."""
+    """A fold holds the writer lock. One over FOLD_WARN_MS is a warning on the heartbeat and
+    /health, before other writers start timing out."""
     quick = {"ingested": [{"product": "Widget", "fold_ms": 900}]}
     slow = {"ingested": [*quick["ingested"], {"product": "Acme", "fold_ms": 31_000}]}
     assert runner.slow_fold(quick) is None and runner.slow_fold({"ingested": []}) is None
     said = runner.slow_fold(slow)
-    assert "Acme took 31 s" in said and "F3" in said
+    assert "Acme took 31 s" in said and "a long history" in said
     runner.beat("lore_demo", healthy=True, pause_s=30, warning=said)
     beat = runner.worker_health("lore_demo")
     assert beat["status"] == "ok" and beat["warning"] == said
 
 
 def test_a_signed_webhook_wakes_the_worker_and_a_forged_one_doesnt(tmp_path, monkeypatch):
-    """D132: GitHub or Jira can wake the worker now instead of at the next poll. The payload
+    """GitHub or Jira can wake the worker now instead of at the next poll. The payload
     is never trusted (the worker reads the tool's API), but its signature is checked."""
     import hashlib
     import hmac

@@ -1,6 +1,7 @@
-"""Viewer-scoped answers (W7, D077): the policy, the redaction choke point and its queries.
+"""Viewer-scoped answers: the policy, the redaction choke point and its queries.
 On the agent_company fixture graph: bug-Widget made private, Ann (eid_a1) never posted there,
-Bo (eid_b2) did; the meeting mtg:wd_1 had Ann and Bo, not Cy (eid_c3)."""
+Bo (eid_b2) did; the meeting mtg:wd_1 had Ann and Bo, not Cy (eid_c3).
+"""
 
 from pathlib import Path
 
@@ -33,7 +34,7 @@ def test_a_private_channel_is_for_its_members_and_a_meeting_for_its_attendees(co
     cy = access.Access("eid_c3", company, RULES)
     ids = {"msg:r1", "msg:m1", "mtg:wd_1", "pr:w1", "msg:not-in-graph"}
     assert ann.allowed(ids) == {"msg:m1", "mtg:wd_1", "pr:w1"}
-    # posted in bug-Widget, attended the meeting; an id nobody can place stays hidden (D100)
+    # posted in bug-Widget, attended the meeting; an id nobody can place stays hidden
     assert bo.allowed(ids) == ids - {"msg:not-in-graph"}
     assert cy.allowed(ids) == {"msg:r1", "msg:m1", "pr:w1"}
 
@@ -42,7 +43,7 @@ def test_redact_removes_hidden_rows_ids_and_whole_results(company):
     ann = access.Access("eid_a1", company, RULES)
     out, hidden = ann.redact(tools.list_issues("Widget", graph=company))
     # the issue was reported and resolved only in bug-Widget: with its sources, it goes too
-    # (D100: it used to stay, title, status and customers included)
+    # (it used to stay, title, status and customers included)
     assert hidden == {"msg:r1", "msg:r2", "iss:Widget:abc"}
     assert out["issues"] == [] and "counts_by_status" not in out
     assert "left out" in out["counts_hidden"]
@@ -91,7 +92,7 @@ def test_rankings_lose_their_counts_when_something_is_hidden():
 
 
 def test_a_row_that_names_a_hidden_item_under_any_key_goes():
-    """D131 (F10): queries return ids as `via`, `subject_id`, `trigger_id`, `thread_id` ...;
+    """Queries return ids as `via`, `subject_id`, `trigger_id`, `thread_id` ...;
     only five keys were checked, so a row about a hidden item kept its other fields."""
     a = access.Access.__new__(access.Access)
     a._known = {"msg:open": True, "msg:private": False, "iss:W:1": True}
@@ -115,7 +116,7 @@ def test_a_row_that_names_a_hidden_item_under_any_key_goes():
 
 
 def test_search_ranks_only_what_the_viewer_may_read_before_its_limit(company):
-    """D131 (F10): search took its top k and redaction emptied it for a restricted viewer. With
+    """Search took its top k and redaction emptied it for a restricted viewer. With
     the viewer's reach in the query, the k results are ones they may read."""
     chunk = "(:Chunk {{id: 'chk:{0}', artifact_id: '{0}', idx: 0, field: 'text', text: 'zebra'}})"
     for aid in ("msg:m1", "msg:r1", "msg:r2", "msg:r3"):  # m1 open, r1-r2 private, r3 open

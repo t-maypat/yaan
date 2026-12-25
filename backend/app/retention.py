@@ -1,11 +1,11 @@
-"""Retention (22.5): how long Yaan keeps what each tool brought, in org mode.
+"""Retention: how long Yaan keeps what each tool brought, in org mode.
 
 connectors.yaml may say `retention_days: N` at the top (every tool) and under a tool (that
 tool; `retention_days: null` keeps it forever). Each day the worker forgets the items older
-than that, through `forget` (D125): their words go everywhere, a tombstone keeps each id, and
+than that, through `forget`: their words go everywhere, a tombstone keeps each id, and
 the decisions are rebuilt without them. So a decision whose every source has expired leaves
-the timeline, as when the source tool deletes it: Yaan states nothing it can no longer quote
-(D138). Choose a retention longer than the decision history you want to ask about.
+the timeline, as when the source tool deletes it: Yaan states nothing it can no longer quote.
+Choose a retention longer than the decision history you want to ask about.
 
 Items already older than the retention are refused at the door (runner.sync), so a sweep, an
 edit of an old message or a backfill can't bring one back; a backfill reaches no further than

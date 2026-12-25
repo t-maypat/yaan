@@ -1,4 +1,4 @@
-"""Phase 8.2 (R1-5): issues keyed by title, matched through fuzzy steps; PR references."""
+"""Issues keyed by title, matched through fuzzy steps; PR references."""
 
 from app.ingest import resolve
 from app.ingest.normalize import Artifact

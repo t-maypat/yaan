@@ -1,4 +1,4 @@
-"""Answer agent (docs/CONTEXT.md §9.6).
+"""Answer agent.
 
 router -> read-only graph tools -> answer contract -> citation validator -> abstention gate.
 """

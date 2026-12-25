@@ -1,4 +1,4 @@
-"""The connector contract and its maps (Phase 17.2, D073, D074).
+"""The connector contract and its maps.
 
 A connector reads one company tool and writes Yaan's approved actions back into it:
 - `fetch(since_ms)` returns the items created or changed since then, each already normalized
@@ -14,7 +14,7 @@ person each sandbox account plays. The demo sandboxes hold only labeled syntheti
 seeded item can name the person it is written as: "[synthetic demo · as Ian Davis
 (eid_7017b913)]", so one human account can play the story's several people.
 
-In org mode (YAAN_DATA_MODE=org, app/org.py, D097) the same connectors read a team's own tools:
+In org mode (YAAN_DATA_MODE=org, app/org.py) the same connectors read a team's own tools:
 no label is required or written, ids drop `synthetic-` (`msg:slack-…`), and an account maps to
 its people.yaml entry, or to a person registered on first sight, never to a stand-in.
 """
@@ -33,7 +33,7 @@ from app.config import REPO_ROOT
 from app.ingest.normalize import Artifact
 
 CONFIG = REPO_ROOT / "connectors.yaml"
-LABEL = "[synthetic demo"  # every sandbox item starts with this (rule 5)
+LABEL = "[synthetic demo"  # every sandbox item starts with this
 PERSONA = re.compile(r"\[synthetic demo[^\]]*\((eid_[0-9a-f]{8})\)\]")
 CUSTOMER = re.compile(r"\bCUST-\d{4}\b")  # how HERB, and so the demo, names a customer
 
@@ -45,7 +45,7 @@ class ConnectorError(RuntimeError):
 
 
 class RateLimited(ConnectorError):
-    """The source asked Yaan to slow down: no call to it for `retry_after_s` (D132)."""
+    """The source asked Yaan to slow down: no call to it for `retry_after_s`."""
 
     def __init__(self, message: str, retry_after_s: float):
         super().__init__(f"{message} (rate limited: back in {retry_after_s:.0f} s)")
@@ -77,18 +77,18 @@ def http_error(tool: str, method: str, path: str, r: Any, detail: str | None = N
 def not_now(e: ConnectorError) -> bool:
     """The tool may answer later (a rate limit, an outage of its own), so the read as a whole
     waits. Any other refusal of a detail (no permission, a version without it) won't change:
-    the read goes on without it (D148)."""
+    the read goes on without it."""
     later = isinstance(e, RateLimited) or e.status == 429 or (e.status or 0) >= 500
     return later or "RATELIMITED" in str(e)  # how Linear says it, with a 400
 
 
 # A recording's transcript is ready minutes or hours after it, in any order: the meeting tools
-# look this far behind the cursor, and what is already in is skipped by its version (D152)
+# look this far behind the cursor, and what is already in is skipped by its version
 LATE_MS = 3 * 86_400_000
 
 
 class Kept:
-    """What a read fetched for each item, by the item's version (D148). An unchanged item is not
+    """What a read fetched for each item, by the item's version. An unchanged item is not
     asked about again, and a read stopped halfway (a rate limit) goes on from there: starting
     over, a big first read would hit the same limit every time and never finish."""
 
@@ -114,7 +114,7 @@ class Item:
     artifact: Artifact
     updated_ms: int  # the source's last change: a newer value re-ingests the artifact
     events: list[dict[str, Any]] | None = None  # None: the live path extracts with the LLM
-    deleted: bool = False  # the source deleted it: Yaan forgets it (only its id matters, D126)
+    deleted: bool = False  # the source deleted it: Yaan forgets it (only its id matters)
 
 
 class Connector(Protocol):
@@ -133,14 +133,14 @@ class Maps:
     product: str
     default_person: str | None  # demo only: who an unmapped sandbox account plays
     sources: dict[str, dict[str, Any]] = field(default_factory=dict)
-    # org mode: how long Yaan keeps what every tool brought, unless a tool says (22.5)
+    # org mode: how long Yaan keeps what every tool brought, unless a tool says
     retention_days: Any = None
 
     def source(self, name: str) -> dict[str, Any]:
         return self.sources.get(name) or {}
 
     def containers(self, source: str, key: str, default: str | None) -> list[str]:
-        """The repos, projects or pages a tool reads (D118): connectors.yaml's list under
+        """The repos, projects or pages a tool reads: connectors.yaml's list under
         `key`, else the single one .env names."""
         listed = self.source(source).get(key)
         if listed:
@@ -148,7 +148,7 @@ class Maps:
         return [default] if default else []
 
     def product_of(self, source: str, channel: str | None = None) -> str:
-        """The product an item belongs to (D116): its channel's, else its source's, else the
+        """The product an item belongs to: its channel's, else its source's, else the
         top-level `product`."""
         if channel and (p := org.channel_products(self.sources).get(channel)):
             return p
@@ -157,7 +157,7 @@ class Maps:
     def customers(self, source: str, text: str) -> list[str]:
         """The customers a ticket names, in its title or description: what connectors.yaml's
         `customer_pattern` finds (its first group when it has one), else HERB's CUST-dddd in
-        the demo and none in org mode (D128, D149)."""
+        the demo and none in org mode."""
         given = self.source(source).get("customer_pattern")
         pattern = re.compile(str(given)) if given else CUSTOMER if is_demo() else None
         if pattern is None:
@@ -166,7 +166,7 @@ class Maps:
         return list(dict.fromkeys(name for c in found if (name := (c or "").strip(" \t.,;:"))))
 
     def speaker(self, source: str, account: str | None, shown: str, text: str = "") -> str:
-        """Who spoke, where the tool gives a name and no email (Meet, Zoom, D152): the person
+        """Who spoke, where the tool gives a name and no email (Meet, Zoom): the person
         the account is mapped to, else in org mode the one people.yaml lists under that name.
         Anyone else is registered under the name they joined with."""
         mapped = account in (self.source(source).get("people") or {})
@@ -188,7 +188,7 @@ class Maps:
         key "self" means the connector's own account, `own`), else the default person. In org
         mode there is no persona and no stand-in: an unmapped account is its people.yaml entry
         or a person registered under it (`name` is the tool's display name, if it gave one;
-        `email` one the tool vouches for, D130)."""
+        `email` one the tool vouches for)."""
         people = self.source(source).get("people") or {}
         if org.active():
             if own and account == own and "self" in people:
@@ -273,11 +273,11 @@ def structured_event(
         "speaker": speaker,
         "start": max(start, 0),
         "end": max(start, 0) + len(quote),
-        "ticket": fields.get("ticket"),  # "jira:OPS-101": the issue is this ticket (D148)
+        "ticket": fields.get("ticket"),  # "jira:OPS-101": the issue is this ticket
     }
 
 
-# --- what may leave Yaan (H1, D109) ------------------------------------------------------------
+# --- what may leave Yaan ------------------------------------------------------------
 # A drafted comment goes to a Jira ticket the whole project reads, an alert card to a Slack
 # channel anyone may join: Yaan can't know each destination's readers, so text that leaves it
 # quotes only sources the whole company may read. The rest keep their id, not their words.

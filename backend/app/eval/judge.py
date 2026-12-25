@@ -1,4 +1,4 @@
-"""Scoring: a faithful port of HERB's code/evaluate.py with the judge model swapped (D035).
+"""Scoring: a faithful port of HERB's code/evaluate.py with the judge model swapped.
 
 HERB (SalesforceAIResearch/HERB, CC BY-NC 4.0) scores with gpt-4o. We can't pay for
 OpenAI, so the same prompts, copied word for word below, go to YAAN_JUDGE_MODEL through
@@ -10,12 +10,12 @@ app/llm.py. Everything else follows evaluate.py:
   question), counts as correctly unanswered;
 - a missing answer to an answerable question is scored as "I don't know.".
 
-Deviations (declared in D035): the judge model; JSON comes back as structured output
+Deviations: the judge model; JSON comes back as structured output
 instead of gpt-4o's JSON mode; temperature can't be set on Haiku 5.5 (the API rejects
 non-default sampling), so repeat runs are pinned by the gateway's cache instead; a short
 system line, since HERB sends only a user message.
 
-The stale-answer judge (CONTEXT §7.2, §7.3) is ours, for the HERB-Drift set: it compares an
+The stale-answer judge is ours, for the HERB-Drift set: it compares an
 answer with the state that holds at the asked moment and the states that held at other
 times, and calls an answer stale when it presents one of those as the answer.
 """

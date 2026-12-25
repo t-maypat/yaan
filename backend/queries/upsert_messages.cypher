@@ -1,4 +1,4 @@
-// upsert_messages.cypher — Slack message artifacts; a thread reply carries its root's id (thread_id, D126)
+// upsert_messages.cypher — Slack message artifacts; a thread reply carries its root's id (thread_id)
 UNWIND $rows AS r
 MERGE (a:Artifact:Message {id: r.id})
 ON CREATE SET a.observed_ms = r.observed_ms

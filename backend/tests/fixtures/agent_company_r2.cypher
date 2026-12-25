@@ -1,4 +1,4 @@
-// agent_company_r2.cypher — added on top of agent_company.cypher for the R2 tools: the issue's status chain as decisions (reported -> resolved, who decided, evidence, an alert), a second open issue nobody is assigned on the same component, two areas (one with no expert), KNOWS, COLLAB ties Ann - Bo - Cy, a team and a manager
+// agent_company_r2.cypher — added on top of agent_company.cypher for the tools over the derived layer: the issue's status chain as decisions (reported -> resolved, who decided, evidence, an alert), a second open issue nobody is assigned on the same component, two areas (one with no expert), KNOWS, COLLAB ties Ann - Bo - Cy, a team and a manager
 MATCH (widget:Product {id: 'Widget'}), (bo:Person {id: 'eid_b2'}), (cy:Person {id: 'eid_c3'}), (ann:Person {id: 'eid_a1'}),
       (iss:Issue {id: 'iss:Widget:abc'}), (r1:Artifact {id: 'msg:r1'}), (r2:Artifact {id: 'msg:r2'}),
       (c1:Claim {id: 'clm:1'}), (c2:Claim {id: 'clm:2'}), (dee:Customer {id: 'CUST-0001'})

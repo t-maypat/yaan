@@ -1,4 +1,4 @@
-"""`yaan connectors seed` (17.7): writes the labeled synthetic story into the sandboxes.
+"""`yaan connectors seed`: writes the labeled synthetic story into the sandboxes.
 
 Act `setup` (before the demo):
 1. Notion: the "CSV Export Spec" page, with Fiona Davis's review comment;

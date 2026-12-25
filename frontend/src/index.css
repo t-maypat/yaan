@@ -28,7 +28,7 @@
 }
 
 :root[data-theme="dark"] {
-  /* graphite (D085) */
+  /* graphite */
   --paper: #111214;
   --paper-2: #141517;
   --surface: #18191c;

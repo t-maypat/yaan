@@ -1,4 +1,4 @@
-// connection_path.cypher — the shortest chain of people who work together (COLLAB, at most 6 hops) between two people, with each hop's tie: weight, shared reviews, meetings and chats (tool 13 connection_path, R2, D065)
+// connection_path.cypher — the shortest chain of people who work together (COLLAB, at most 6 hops) between two people, with each hop's tie: weight, shared reviews, meetings and chats (tool 13 connection_path)
 MATCH (a:Person {id: $a})
 MATCH (b:Person {id: $b})
 WITH a, b

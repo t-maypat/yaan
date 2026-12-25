@@ -1,6 +1,7 @@
-"""The Discord connector (D090, experimental) against httpx's mock transport: no network, no token.
+"""The Discord connector (experimental) against httpx's mock transport: no network, no token.
 Message fields follow the docs' message object (id, channel_id, author, content, timestamp,
-edited_timestamp); Create Message takes content and message_reference as documented."""
+edited_timestamp); Create Message takes content and message_reference as documented.
+"""
 
 import json
 

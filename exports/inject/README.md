@@ -1,6 +1,6 @@
 # Synthetic demo injections
 
-**Everything in this folder is synthetic.** These messages are not HERB data; they were written for Yaan's live demo (CONTEXT rule 5, PLAN 11.7, D057). Their ids start with `msg:synthetic-`, the UI marks them, and they are only ever written to the demo graph `lore_demo`, never to `lore_herb`.
+**Everything in this folder is synthetic.** These messages are not HERB data; they were written for Yaan's live demo. Their ids start with `msg:synthetic-`, the UI marks them, and they are only ever written to the demo graph `lore_demo`, never to `lore_herb`.
 
 | File | Story | What Yaan should do |
 |---|---|---|

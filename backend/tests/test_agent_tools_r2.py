@@ -1,6 +1,6 @@
-"""The R2 tools (decision_lineage, as_of, rank, find_missing, impact_of, open_alerts,
-person_profile, connection_path, graph_query) and the registry, on the invented graph of
-fixtures/agent_company.cypher plus fixtures/agent_company_r2.cypher.
+"""The tools over the derived layer (decision_lineage, as_of, rank, find_missing, impact_of,
+open_alerts, person_profile, connection_path, graph_query) and the registry, on the invented
+graph of fixtures/agent_company.cypher plus fixtures/agent_company_r2.cypher.
 """
 
 from pathlib import Path
@@ -69,7 +69,7 @@ def test_registry_holds_every_spec_and_the_search_only_prompt_drops_graph_lines(
 
 def test_strict_schemas_stay_inside_the_apis_shared_budget():
     """The API refuses (400) a request whose strict schemas, tools and answer format together,
-    pass 20 strict tools, 24 optional or 16 union-typed parameters (D068)."""
+    pass 20 strict tools, 24 optional or 16 union-typed parameters."""
     import json
 
     from app.agent.contract import SCHEMA

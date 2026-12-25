@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { type EvalLatest, getEvalLatest, type SystemResult } from "../api";
 
-// The Eval page (12.6): the newest committed results per system (`/eval/latest`, eval/results/*.json).
+// The Eval page: the newest committed results per system (`/eval/latest`, eval/results/*.json).
 // One series (Avg per system), so one hue and no legend; HERB's published result is a reference line.
 
 const SYSTEM_WORDS: Record<string, string> = {

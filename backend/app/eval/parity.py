@@ -1,4 +1,4 @@
-"""Live-vs-batch parity (D102): does the live path extract what the evaluated batch did?
+"""Live-vs-batch parity: does the live path extract what the evaluated batch did?
 
 The batch extraction reads whole HERB conversations; org mode runs only the live path, which
 reads each new message with up to live.CONTEXT_MESSAGES earlier messages of its channel. This

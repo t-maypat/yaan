@@ -1,15 +1,15 @@
-"""Score a run -> eval/results/<date>_<system>_<split>.json, and the results table. Phase 5,
-finalized in Phase 13.
+"""Score a run -> eval/results/<date>_<system>_<split>.json, and the results table.
 
 score_run() sends every answer of a run folder (run_herb.py) to the judge (judge.py), writes
-judged.jsonl next to the answers, and summarizes into one results file. table() rebuilds the
-§7.4 table from all results files, so the README numbers always come from committed files.
+judged.jsonl next to the answers, and summarizes into one results file. table() rebuilds
+eval/results/table.md from all results files, so the README numbers always come from committed
+files.
 
 Scales: content is a 0-100 Likert score and the other categories are F1 in 0-1; the table
 shows F1 x 100, and Avg is the mean of the four category scores, as in the HERB paper ("the
 average score across all four query types"). Unanswerable = % of unanswerable questions left
 unanswered (higher is better). evaluate.py's own printed average mixes the two scales; it is
-kept as herb_script_avg for reference only. Spec: docs/CONTEXT.md §7.2, §7.4.
+kept as herb_script_avg for reference only.
 """
 
 import json
@@ -28,7 +28,7 @@ CATEGORIES = (
     ("company", "Customer"),
     ("url", "Artifact"),
 )
-# Published reference point (CONTEXT §7.1): different model and setup, context only.
+# Published reference point: different model and setup, context only.
 HERB_REF = {
     "system": "Ref: HERB product-specific ReAct GPT-4o",
     "avg": 43.41,
@@ -37,7 +37,7 @@ HERB_REF = {
 
 
 def judge_row(row: dict[str, Any]) -> dict[str, Any]:
-    if row["error"]:  # never credited: not even as a correct abstention (D035)
+    if row["error"]:  # never credited: not even as a correct abstention
         verdict = (
             {"bucket": judge.BUCKET[row["type"]], "score": 0.0}
             if row["kind"] == "ans"
@@ -61,7 +61,7 @@ def score_run(run: Path, workers: int = 4, variant: str | None = None) -> Path:
 
     `variant="unvalidated"` scores the model's first final answers, before the citation
     validator's autocite, repair and dropping: the Yaan − citation validator ablation from the
-    same run, for the judge's cost only (R2). Its system is named `<system>-unvalidated`.
+    same run, for the judge's cost only. Its system is named `<system>-unvalidated`.
     """
     meta = json.loads((run / "meta.json").read_text(encoding="utf-8"))
     rows = read_jsonl(run / "answers.jsonl")
@@ -157,14 +157,14 @@ def summarize(meta: dict, rows: list[dict], verdicts: list[dict]) -> dict[str, A
             "judge_effort": s.yaan_judge_effort,
         },
         "deviations": [
-            f"judge {s.yaan_judge_model} instead of gpt-4o (D035)",
+            f"judge {s.yaan_judge_model} instead of gpt-4o",
             "dev split: 3 products, product-scoped retrieval",
         ],
     }
 
 
 def summarize_drift(meta: dict, rows: list[dict], verdicts: list[dict]) -> dict[str, Any]:
-    """HERB-Drift (13.1): correct %, stale-answer rate (stale / answered, CONTEXT §7.2), and
+    """HERB-Drift: correct %, stale-answer rate (stale / answered), and
     abstentions, overall and per question kind (current status, as-of status, why)."""
     by_id = {v["id"]: v for v in verdicts}
 
@@ -237,7 +237,7 @@ def tool_latency(rows: list[dict]) -> dict[str, dict[str, float]] | None:
     }
 
 
-# Runs before the rename (D144) recorded Yaan's systems as lore*: read under the new names.
+# Runs before the rename recorded Yaan's systems as lore*: read under the new names.
 LEGACY_SYSTEMS = {
     "lore": "yaan",
     "lore-search": "yaan-search",
@@ -259,7 +259,7 @@ def latest_results(
     drift: dict[str, dict] = {}
     for p in paths:  # names start with the date, so a later file replaces an earlier one
         r = json.loads(p.read_text(encoding="utf-8"))
-        if "system" not in r:  # e.g. experts_dev.json (10.8), not a system run
+        if "system" not in r:  # e.g. experts_dev.json, not a system run
             continue
         r["system"] = LEGACY_SYSTEMS.get(r["system"], r["system"])
         if r["split"] == "drift":
@@ -270,7 +270,7 @@ def latest_results(
 
 
 def table(paths: list[Path] | None = None) -> str:
-    """The §7.4 markdown table from every results file (newest file per system and split)."""
+    """The markdown table from every results file (newest file per system and split)."""
     latest, drift = latest_results(paths)
     head = [
         "System",
@@ -303,7 +303,7 @@ def table(paths: list[Path] | None = None) -> str:
     judges = sorted({r["models"]["judge"] for r in latest.values()})
     lines += [
         "",
-        f"Judge: {', '.join(judges)} with HERB's prompts, standing in for gpt-4o (D035). "
+        f"Judge: {', '.join(judges)} with HERB's prompts, standing in for gpt-4o.  "
         "Content is a 0-100 Likert score; People, Customer and Artifact are F1 x 100; Avg is "
         "their mean; Unanswerable is the % of unanswerable questions left unanswered. The "
         "reference row is HERB's published product-specific result: a different answer "
@@ -312,13 +312,13 @@ def table(paths: list[Path] | None = None) -> str:
         "yaan-unvalidated scores the same run's first answers as the model wrote them: no "
         "citation validator and no fixed abstention line. Its low Unanswerable comes mostly from "
         "the line: the model abstained on its own in all 91 declines, but its abstentions often "
-        "explain near-misses, which HERB's judge counts as attempts (D076).",
+        "explain near-misses, which HERB's judge counts as attempts.",
         "",
         "Run-to-run spread: answers are sampled (Haiku 5.5 takes no temperature), so one dev run "
         "of the same system moves by a few Avg points. The baseline scored 16.4 and 13.8 on two "
-        "13 Oct runs; between them only the search changed (4.9). Per question, scores moved "
+        "13 Oct runs; between them only the search changed. Per question, scores moved "
         "both ways and followed the model's choice to answer partly or abstain, not what search "
-        "found (D043).",
+        "found.",
     ]
     return "\n".join(lines) + "\n"
 

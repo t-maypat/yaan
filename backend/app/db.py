@@ -1,6 +1,6 @@
-"""FalkorDB access: the one place Yaan's Python code talks to the graph. Built in Phase 1.3.
+"""FalkorDB access: the one place Yaan's Python code talks to the graph.
 
-Two clients (CONTEXT §9.11), each logged in as its own Redis ACL user (D018):
+Two clients, each logged in as its own Redis ACL user:
 - the writer, for ingestion, sends GRAPH.QUERY; its user may run graph commands only;
 - the reader, for agent tools and eval, sends GRAPH.RO_QUERY, which the server refuses to run
   if the query would write. Its user can't even send GRAPH.QUERY: two locks, not one.
@@ -8,7 +8,7 @@ Two clients (CONTEXT §9.11), each logged in as its own Redis ACL user (D018):
 Queries live in backend/queries/<name>.cypher, one parameterized statement each, and are sent
 exactly as written (FalkorDB accepts // comments).
 
-Limits (A17, D014):
+Limits (contract test A17):
 - every read carries an explicit timeout: QUERY_TIMEOUT_MS (2 s) unless the caller asks for
   another, at most READ_TIMEOUT_MAX_MS;
 - writes can't take one. The server gives each write statement TIMEOUT_DEFAULT (10 s) and rolls
@@ -35,7 +35,7 @@ from redis.exceptions import OutOfMemoryError, ResponseError
 
 from app.config import get_settings
 
-READ_TIMEOUT_MAX_MS = 120_000  # TIMEOUT_MAX in docker-compose.yml (D014)
+READ_TIMEOUT_MAX_MS = 120_000  # TIMEOUT_MAX in docker-compose.yml
 WRITE_BATCH_ROWS = 500  # rows per write statement, well under the 10 s write budget
 SOCKET_TIMEOUT_S = 130  # the server stops any query by 120 s; this only catches a dead connection
 CONNECT_TIMEOUT_S = 5  # an unreachable host fails fast (e.g. /health) instead of hanging
@@ -54,7 +54,7 @@ STAT_FIELDS = (
 )
 
 QUERY_NAME = re.compile(r"^[a-z0-9_]+$")
-# Latency of recent calls, newest last (4.7): feeds p50/p95 for the README and the eval.
+# Latency of recent calls, newest last: feeds p50/p95 for the README and the eval.
 LATENCY: deque[dict[str, Any]] = deque(maxlen=50_000)
 
 
@@ -145,7 +145,7 @@ def run(
 
 
 class TooManyRows(QueryError):
-    """A lookup the code needs complete has more rows than its cap: fail, never cut (D098)."""
+    """A lookup the code needs complete has more rows than its cap: fail, never cut."""
 
 
 def exists(graph: str) -> bool:
@@ -170,7 +170,7 @@ def run_capped(
     name: str, params: dict[str, Any], *, cap: int, graph: str | None = None, **kw
 ) -> tuple[list[dict[str, Any]], bool]:
     """At most `cap` rows of a read and whether there were more (`truncated`), for lists the
-    model reads: it says "at least N" instead of taking a cut list for the whole (D098)."""
+    model reads: it says "at least N" instead of taking a cut list for the whole."""
     rows = run(name, {**params, "limit": cap + 1}, graph=graph, **kw).rows
     return rows[:cap], len(rows) > cap
 
@@ -185,7 +185,7 @@ class LockLost(RuntimeError):
 
 @dataclass
 class Lease:
-    """A held writer lock: renewed in the background while the holder works (D110)."""
+    """A held writer lock: renewed in the background while the holder works."""
 
     graph: str
     holder: str
@@ -208,11 +208,11 @@ def writer_lock(
     graph: str | None = None, *, name: str = "derived", ttl_ms: int = 120_000, wait_s: float = 60
 ):
     """One writer of a graph's derived layer at a time, across processes (the API, the
-    connector loop, a batch ingest): a `:Lock` node taken by compare-and-set in one statement
-    (D101). A held lock is retried until `wait_s`, then LockBusy.
+    connector loop, a batch ingest): a `:Lock` node taken by compare-and-set in one statement.
+A held lock is retried until `wait_s`, then LockBusy.
 
     The lease lasts `ttl_ms` and is renewed every third of that while the holder works, so a
-    long write keeps it and a holder that dies frees it within `ttl_ms` (D110). If a renewal
+    long write keeps it and a holder that dies frees it within `ttl_ms`. If a renewal
     fails, the holder's next write raises LockLost instead of interleaving with a new holder."""
     holder = f"{os.getpid()}-{threading.get_ident()}-{time.time_ns()}"
     deadline = time.monotonic() + wait_s
@@ -236,7 +236,7 @@ def writer_lock(
             params = {"name": name, "holder": holder, "now_ms": int(time.time() * 1000)}
             try:
                 kept = run("renew_lock", params | {"ttl_ms": ttl_ms}, graph=graph, readonly=False)
-            except Exception:  # FalkorDB unreachable: the lease may run out, assume it did
+            except Exception:  # FalkorDB is unreachable: treat the lease as lost
                 kept = None
             if not (kept and kept.rows):
                 lease.lost.set()
@@ -266,9 +266,9 @@ def run_text(
 ) -> Result:
     """`run` for a statement that isn't a query file; `label` names it in errors.
 
-    For the schema's DDL lines (1.5) and, later, the agent's checked Cypher (Phase 9).
+    For the schema's DDL lines and, later, the agent's checked Cypher.
     Everything else uses `run`, so the queries the product depends on stay in files.
-    Every call's latency is recorded in LATENCY (4.7).
+    Every call's latency is recorded in LATENCY.
     """
     started = time.perf_counter()
     result = _run_text(text, params, label, graph, readonly, timeout_ms, batch_rows)
@@ -379,14 +379,14 @@ def _execute(name: str, graph: str, batch: str | None, call):
 
 class GraphFull(QueryError):
     """FalkorDB is at its memory cap (maxmemory, noeviction): it refuses every write, deletes
-    included, until the cap is raised; reads still work (verified on 6.0.1, D136)."""
+    included, until the cap is raised; reads still work (verified on 6.0.1)."""
 
 
 MEMORY_WARN_PCT = 80  # FalkorDB refuses all writes at 100%: warn while there is room to act
 
 
 def storage() -> dict[str, Any]:
-    """The server's memory against its cap and how it persists (22.3), from INFO as the
+    """The server's memory against its cap and how it persists, from INFO as the
     reader. The cap is the server's, for every graph on it."""
     conn = client(readonly=True).connection
     mem, disk = conn.info("memory"), conn.info("persistence")
@@ -412,7 +412,7 @@ def memory_warning(found: dict[str, Any] | None = None) -> str | None:
     """A warning from MEMORY_WARN_PCT of the cap, or with no cap at all, else None."""
     found = found or storage()
     if found["cap_mb"] is None:
-        return "FalkorDB has no memory cap: set FALKORDB_MAXMEMORY (review F16)"
+        return "FalkorDB has no memory cap: set FALKORDB_MAXMEMORY"
     if found["used_pct"] >= MEMORY_WARN_PCT:
         return (
             f"graph memory at {found['used_pct']:.0f}% of its {found['cap_mb']} MB cap: at 100% "

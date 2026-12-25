@@ -1,6 +1,6 @@
-"""Drafted follow-ups for an alert (11.3). Spec: docs/CONTEXT.md §9.5, D055.
+"""Drafted follow-ups for an alert.
 
-Three kinds of Action (CONTEXT §9.2), each a fixed template filled from the alert and its blast
+Three kinds of Action, each a fixed template filled from the alert and its blast
 radius, never LLM text. Each draft quotes the triggering message word for word and names its
 artifact id, so a reader can check it against the source:
 - `ticket_comment` on the subject (the issue or PR): what changed, the evidence for the old and
@@ -130,7 +130,7 @@ def drafts_for(alert: dict[str, Any], radius: dict[str, Any]) -> list[dict[str, 
 
 
 def key_person_drafts(alert: dict[str, Any], radius: dict[str, Any]) -> list[dict[str, Any]]:
-    """Drafts for a key_person alert (11.5, D062): a note to the person's manager naming the
+    """Drafts for a key_person alert: a note to the person's manager naming the
     areas only they know and the best backup for each, and a note to the person."""
     areas = radius["areas"]
     names = "; ".join(f"{a['name']} ({a['detail']})" for a in areas[:8])

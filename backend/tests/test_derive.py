@@ -1,4 +1,4 @@
-"""Phase 8.0: the WORKS_ON timeline, computed in FalkorDB."""
+"""The WORKS_ON timeline, computed in FalkorDB."""
 
 import pytest
 
@@ -47,7 +47,7 @@ def test_works_on_spans_each_teams_activity_per_stage(empty_graph):
 
 
 def pairwise_precedents(rows, vecs, min_sim):
-    """The loop derive.precedents ran before D112, kept as the reference: every pair."""
+    """The plain all-pairs loop, the reference derive.precedents must agree with."""
     links = []
     for i, d in enumerate(rows):
         scored = []
@@ -67,7 +67,7 @@ def pairwise_precedents(rows, vecs, min_sim):
 
 @pytest.mark.parametrize("seed", range(5))
 def test_precedents_by_matrix_find_exactly_what_every_pair_did(seed, monkeypatch):
-    """D112: grouped, blocked matrix products in place of the all-pairs loop, same links. Small
+    """Grouped, blocked matrix products in place of the all-pairs loop, same links. Small
     blocks so a group spans several; near-duplicate subjects so some pairs pass min_sim."""
     import random
 

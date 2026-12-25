@@ -1,9 +1,9 @@
-"""Who is asking (D100). The demo serves anyone; org mode serves a team's own data, so every
+"""Who is asking. The demo serves anyone; org mode serves a team's own data, so every
 read and write names a person, and viewer and approver come from that person, never from the
 request body.
 
 Modes (`YAAN_AUTH`, default `auto` = `token` in org mode, `none` in the demo):
-- `none`: no principal. Demo only (org mode refuses it, D147): "view as" is a labeled persona
+- `none`: no principal. Demo only (org mode refuses it): "view as" is a labeled persona
   switch over synthetic data.
 - `token`: `Authorization: Bearer <token>`. `yaan token issue <person>` mints a token for a
   people.yaml entry and stores only its SHA-256 (data/tokens.json); `yaan token revoke` removes
@@ -13,13 +13,13 @@ Modes (`YAAN_AUTH`, default `auto` = `token` in org mode, `none` in the demo):
   Without the secret, anyone who reached Yaan around the proxy could name themselves.
   oauth2-proxy can't set a fixed header with its stable options, so it may instead send
   `Authorization: Basic <email>:<secret>` (`--basic-auth-password`, `--prefer-email-to-user`;
-  the `sso` compose profile, D133).
+  the `sso` compose profile).
 
-Admins (`admin: true` in people.yaml, D133) see the ops pages and endpoints: graph health, the
+Admins (`admin: true` in people.yaml) see the ops pages and endpoints: graph health, the
 eval, query texts, dead letters, tokens and spend. With no sign-in (`none`, the demo) everyone
 does, as before.
 
-The web UI never keeps the token where page scripts can read it (H2, D111): it trades the token
+The web UI never keeps the token where page scripts can read it: it trades the token
 once for a session cookie (`POST /auth/session`), HttpOnly and SameSite=Strict, signed with a
 key in data/ and naming the token it came from, so revoking or expiring the token ends the
 session too. A request the cookie authenticates must also carry `X-Yaan-CSRF` when it changes
@@ -28,7 +28,7 @@ API and MCP clients keep sending the bearer token. Tokens expire (90 days by def
 remember when they were last used.
 
 tokens.json is read on every request, so it is cached until the file changes, and every change
-is a locked read-modify-write (app/filestate.py, D123): concurrent requests can't collide on a
+is a locked read-modify-write (app/filestate.py): concurrent requests can't collide on a
 temp file or corrupt it, and a `last_used` stamp can't put back a token revoked meanwhile.
 """
 
@@ -212,7 +212,7 @@ def session_person(cookie: str) -> str:
     """The person a session cookie names, or AuthError: a bad signature, an ended session, or
     a token since revoked or expired."""
     payload, _, sig = cookie.partition(".")
-    try:  # anything a client sends: odd bytes or a mangled body are a refusal, never a 500
+    try:  # a client can send anything: refuse a mangled value instead of failing with a 500
         want = _b64(hmac.new(_key(), payload.encode("ascii"), hashlib.sha256).digest())
         if not sig or not hmac.compare_digest(sig, want):
             raise ValueError("bad signature")
@@ -241,7 +241,7 @@ def proxy_basic(authorization: str) -> tuple[str, bytes]:
 
 
 def still_listed(person: str) -> str:
-    """`person`, or AuthError once people.yaml no longer lists them (org mode, D147): taking a
+    """`person`, or AuthError once people.yaml no longer lists them (org mode): taking a
     leaver out of the file ends their access, whether or not anyone revoked their tokens."""
     from app import org
 
@@ -251,7 +251,7 @@ def still_listed(person: str) -> str:
 
 
 def is_admin(person: str | None) -> bool:
-    """May this principal run Yaan (D133)? Everyone with no sign-in (the demo); else only
+    """May this principal run Yaan? Everyone with no sign-in (the demo); else only
     people.yaml entries with `admin: true`."""
     from app import org
 
@@ -289,7 +289,7 @@ def identify(headers: Any, cookies: Any = None) -> tuple[str | None, str | None]
         s = get_settings()
         if not s.yaan_auth_proxy_secret:
             raise AuthError("YAAN_AUTH=header needs YAAN_AUTH_PROXY_SECRET, sent by the proxy")
-        # X-Lore-Proxy-Secret: a proxy set up before the rename (D144)
+        # X-Lore-Proxy-Secret: a proxy set up before the rename
         sent = (
             headers.get("x-yaan-proxy-secret") or headers.get("x-lore-proxy-secret") or ""
         ).encode("utf-8")
@@ -298,9 +298,9 @@ def identify(headers: Any, cookies: Any = None) -> tuple[str | None, str | None]
         by_header = hmac.compare_digest(sent, secret)
         if not (by_header or hmac.compare_digest(basic_secret, secret)):
             raise AuthError("identity headers are accepted only from the sign-in proxy")
-        # Only the identity that came with the proof (D147). oauth2-proxy, which proves itself
-        # with Basic, neither sets X-Forwarded-Email nor strips a browser's own when it prefers
-        # the email as the user name: reading that header first let anyone sign in as anyone.
+        # Trust only the identity that came with the proof. oauth2-proxy proves itself with Basic,
+        # and in that mode it neither sets X-Forwarded-Email nor strips one the browser sent, so
+        # reading that header first would let anyone sign in as anyone.
         given = headers.get(s.yaan_auth_header.lower()) if by_header else basic_email
         email = (given or "").strip().casefold()
         if not email:

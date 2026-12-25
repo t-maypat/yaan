@@ -1,4 +1,4 @@
-// sentinel_company.cypher — invented fixture for the Sentinel (Phase 11): an issue reported, resolved by a PR (two reviews by one reviewer, one by another) and reopened by the customer; two more issues on the same component (one open, one resolved) and one elsewhere; two teams on the product; a PR-action decision that an outsider's claim conflicts with; a CAUSED chain four hops long
+// sentinel_company.cypher — invented fixture for the Sentinel: an issue reported, resolved by a PR (two reviews by one reviewer, one by another) and reopened by the customer; two more issues on the same component (one open, one resolved) and one elsewhere; two teams on the product; a PR-action decision that an outsider's claim conflicts with; a CAUSED chain four hops long
 CREATE
   (widget:Product:Entity {id: 'Widget', name: 'Widget', current_name: 'Widget', aliases: []}),
   (bo:Person:Entity {id: 'eid_b2', name: 'Bo Chen', role: 'Engineering Lead'}),

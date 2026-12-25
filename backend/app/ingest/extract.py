@@ -1,4 +1,4 @@
-"""S5 LLM event extraction (Phase 7, scope R1-6 / D038).
+"""S5 LLM event extraction.
 
 A unit is one HERB conversation in a bug or develop channel: the messages of one channel
 whose ids share the conversation key (`msg:<key>-<n>-<hash>`). Long conversations are cut
@@ -6,10 +6,9 @@ into parts of at most UNIT_CHARS. Each unit goes to the fast model once (cached 
 and comes back as a closed list of P0 events, each pinned to one message by its index and
 backed by a verbatim quote. verify.py then checks every quote against that message (S6).
 
-P0 (R1-6): the issue lifecycle (reported, resolved, dismissed, reopened) and PR status said
+P0: the issue lifecycle (reported, resolved, dismissed, reopened) and PR status said
 in Slack (to merge, to close, on hold, reverted + reason). Doc feedback comes from the
-`doc_discussion` window (9.0), so it isn't extracted here.
-Spec: docs/CONTEXT.md §9.3 (S5), App. B-C.
+`doc_discussion` window, so it isn't extracted here.
 """
 
 import json
@@ -26,8 +25,8 @@ from app import llm
 from app.config import get_settings
 from app.ingest.normalize import Artifact
 
-UNIT_CHARS = 12_000  # ~4k tokens of conversation (§9.3 S5)
-CHANNEL_KINDS = ("bug", "develop", "mixed")  # support, develop, and both at once (R1-6, D116)
+UNIT_CHARS = 12_000  # ~4k tokens of conversation
+CHANNEL_KINDS = ("bug", "develop", "mixed")  # support, develop, and both at once
 PROMPT_VERSION = 1  # part of the cache key through the system prompt text
 
 EventType = Literal[
@@ -43,7 +42,7 @@ EventType = Literal[
 
 
 class Event(BaseModel):
-    """One P0 event (CONTEXT App. B, narrowed by R1-6). Fields are as written in the text."""
+    """One P0 event. Fields are as written in the text."""
 
     type: EventType
     msg: int = Field(description="index [n] of the message that states the event")
@@ -147,7 +146,7 @@ class Unit:
 
 
 def channel_kind(a: Artifact) -> str:
-    """The kind its channel declares (the live path copies it from the graph, D116), else the
+    """The kind its channel declares (the live path copies it from the graph), else the
     channel name's prefix (HERB's convention: bug-…, develop-…, planning-…)."""
     return a.meta.get("channel_kind") or str(a.meta.get("channel_name", "")).split("-", 1)[0]
 

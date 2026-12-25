@@ -1,4 +1,4 @@
-"""S4 deterministic linking (Phase 6) on the invented Widget fixture and hand-made artifacts.
+"""S4 deterministic linking on the invented Widget fixture and hand-made artifacts.
 
 The fixture has two people named "Ann Lee" (eid_aaaa0001, eid_aaaa0002); only 0002 attends
 the planning meeting, so the transcript's "Ann Lee" must resolve to 0002.
@@ -201,7 +201,7 @@ def test_link_queries_find_nodes_by_index(empty_graph, name):
 
 
 def test_a_codename_known_already_links_without_its_channel_history():
-    """D113: the live linker gets a product's codenames from the graph (Product.aliases), not
+    """The live linker gets a product's codenames from the graph (Product.aliases), not
     from the renamed channels of every artifact loaded so far."""
     a = Artifact(
         id="msg:x",

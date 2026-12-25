@@ -1,4 +1,4 @@
-"""The indexes every Yaan graph needs: declare, apply, verify. Built in Phase 1.5.
+"""The indexes every Yaan graph needs: declare, apply, verify.
 
 backend/queries/00_schema.cypher declares them, one DDL statement per line. `apply` runs each
 line as the writer. On FalkorDB 6.0.1 a repeated line fails with "Attribute '<p>' is already
@@ -6,7 +6,6 @@ indexed", the only error tolerated, so rerunning is safe. That message hides a t
 for a 768-d vector index over an existing 384-d one also says "already indexed" and keeps the
 old one. So `verify` compares what the server reports (list_indexes.cypher) with what the
 file declares (kind, and dimension / similarity for vectors) and reports every mismatch.
-Spec: docs/CONTEXT.md §9.14; decisions.md D019.
 """
 
 import re

@@ -1,4 +1,4 @@
-// sentinel_changes_for.cypher — sentinel_changes for the decision chains a fold just changed (the live path, D112): the same rows, found from the topic index instead of every decision
+// sentinel_changes_for.cypher — sentinel_changes for the decision chains a fold just changed (the live path): the same rows, found from the topic index instead of every decision
 UNWIND $topics AS t
 MATCH (n:Decision {topic: t})-[:SUPERSEDES]->(o:Decision)
 WHERE n.origin = 'extracted'

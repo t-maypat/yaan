@@ -1,6 +1,7 @@
-"""`yaan backup` / `yaan restore` (22.2, F16): a graph and every state file of its deployment
+"""`yaan backup` / `yaan restore`: a graph and every state file of its deployment
 round-trip through one checked file, read in an order that loses nothing. On the real server,
-as the admin user, with data/ and the config files in a temp folder."""
+as the admin user, with data/ and the config files in a temp folder.
+"""
 
 import io
 import json
@@ -202,7 +203,7 @@ def test_a_dump_that_would_block_the_server_is_refused_unless_asked(deployment, 
 def test_a_files_only_backup_saves_the_graph_after_the_files_and_restores_beside_it(
     deployment, monkeypatch
 ):
-    """D141: a big graph's DUMP would block FalkorDB for minutes. The files are read under
+    """A big graph's DUMP would block FalkorDB for minutes. The files are read under
     the lock, then a fresh background save runs, so the volume's dump.rdb is never behind."""
     graph, out, data, _ = deployment
     seen = []

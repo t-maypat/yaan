@@ -1,4 +1,4 @@
-// artifact_access.cypher — what the permission policy needs per artifact: its kind, its channel and that channel's visibility, for viewer-scoped answers (W7, D109); a PR's repository, for synced GitHub readers (D131)
+// artifact_access.cypher — what the permission policy needs per artifact: its kind, its channel and that channel's visibility, for viewer-scoped answers; a PR's repository, for synced GitHub readers
 UNWIND $ids AS id
 MATCH (a:Artifact {id: id})
 OPTIONAL MATCH (a)-[:IN_CHANNEL]->(c:Channel)

@@ -1,4 +1,4 @@
-"""Zoom connector (D090; checked against the live API, D145): cloud-recording
+"""Zoom connector (checked against the live API): cloud-recording
 transcripts in, nothing out. REST v2, polling.
 
 In: each cloud recording of a user that has a finished TRANSCRIPT file (WebVTT, produced when
@@ -9,7 +9,7 @@ since the cursor and three before it (never more than 30): a transcript is ready
 its recording, and may come after a later meeting's.
 Out: nothing. `post` returns None for every action. (Zoom Team Chat could take a message, but
 that needs a chat scope and a channel mapping this scaffold doesn't define.)
-A transcript can be searched, quoted and asked about; decisions aren't read from it (D152). Only
+A transcript can be searched, quoted and asked about; decisions aren't read from it. Only
 the people who spoke may read it: Zoom's transcript names nobody else.
 
 AUTH, NOT BUILT: Zoom needs OAuth 2.0 (Server-to-Server OAuth or user-level). This scaffold

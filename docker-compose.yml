@@ -1,6 +1,6 @@
 # Local stack: FalkorDB + Browser. The image's run.sh starts
 #   redis-server $REDIS_ARGS --protected-mode no --dir /var/lib/falkordb/data --loadmodule falkordb.so $FALKORDB_ARGS
-# Profile `app` adds the API serving the built UI (R2 W6); a TLS proxy is the deployment's.
+# Profile `app` adds the API serving the built UI; a TLS proxy is the deployment's.
 name: yaan
 
 # Settings the API and the connector worker share (one image, two commands).
@@ -20,7 +20,7 @@ x-yaan: &yaan
     # connector maps and the people directory (org mode): an edit applies on restart
     - ./connectors.yaml:/app/connectors.yaml:ro
     - ./people.yaml:/app/people.yaml:ro
-  # Least privilege (H1, D108): an unprivileged user (on Linux, YAAN_UID / YAAN_GID = the owner
+  # Least privilege: an unprivileged user (on Linux, YAAN_UID / YAAN_GID = the owner
   # of ./data), a read-only filesystem apart from ./data and /tmp, no Linux capabilities, and
   # no way to gain privileges.
   user: "${YAAN_UID:-${LORE_UID:-10001}}:${YAAN_GID:-${LORE_GID:-10001}}"
@@ -29,7 +29,7 @@ x-yaan: &yaan
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   restart: unless-stopped
-  # JSON log lines (22.4), rotated: at most 5 x 10 MB per container, so what the logs hold of
+  # JSON log lines, rotated: at most 5 x 10 MB per container, so what the logs hold of
   # a person (ids, paths) ages out instead of growing forever
   logging:
     driver: json-file
@@ -39,7 +39,7 @@ services:
   falkordb:
     image: "falkordb/falkordb:${FALKORDB_TAG:?set FALKORDB_TAG in .env to a pinned release}"
     environment:
-      # Graph-module limits (D014), set on purpose instead of the image's defaults (verified A17):
+      # Graph-module limits, set on purpose instead of the image's defaults (verified A17):
       # - TIMEOUT_DEFAULT is the write budget. Writes ignore the per-query TIMEOUT and are rolled
       #   back in full when they hit it, so batch big writes to stay well under 10 s.
       # - Reads take the per-query TIMEOUT (db.py always passes one) up to TIMEOUT_MAX; asking
@@ -49,19 +49,19 @@ services:
       FALKORDB_ARGS: "TIMEOUT_DEFAULT 10000 TIMEOUT_MAX 120000 RESULTSET_SIZE -1 MAX_QUEUED_QUERIES 25"
       # Redis options. run.sh word-splits this unquoted, so passwords must have no spaces or
       # glob characters (`allkeys` / `allcommands` stand in for `~*` / `+@all` for that reason).
-      # - Persistence (D013, D136): a snapshot within FALKORDB_SAVE (60 s) of any change, plus a
+      # - Persistence: a snapshot within FALKORDB_SAVE (60 s) of any change, plus a
       #   final save on a clean stop. FALKORDB_APPENDONLY=yes adds an append-only file (at most
       #   ~1 s of writes lost in a crash instead of ~60 s; set FALKORDB_SAVE="3600 1" with it).
       #   Only for a NEW volume: over a volume that has only a snapshot it starts EMPTY. Switch
       #   a running server with `yaan persistence aof` first, which keeps the data.
-      # - Memory (D136): FALKORDB_MAXMEMORY (2gb), noeviction. At the cap FalkorDB refuses every
+      # - Memory: FALKORDB_MAXMEMORY (2gb), noeviction. At the cap FalkorDB refuses every
       #   write, deletes included; reads go on. Yaan warns from 80% (/health, the Admin page).
       #   Leave the container room above the cap: a snapshot forks, and pages written meanwhile
       #   are copied.
-      # - ACL users (D018, A12), recreated from these arguments at every start:
+      # - ACL users (A12), recreated from these arguments at every start:
       #   default = admin, password required (redis-cli, the Browser, snapshots, config);
       #   writer  = graph commands only: no FLUSHALL, no CONFIG, no key commands; GRAPH.COPY for the
-      #             demo reset (lore_herb -> lore_demo, D057);
+      #             demo reset (lore_herb -> lore_demo);
       #   reader  = read and plan only. GRAPH.QUERY, GRAPH.PROFILE (it executes) and GRAPH.DELETE
       #             are refused, so a write can't even be sent: the second lock behind RO_QUERY.
       #   Both app users get INFO and CLIENT SETINFO because the falkordb client sends them on
@@ -89,10 +89,10 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
-    # always: comes back whenever Docker starts, e.g. after a reboot or a Docker Desktop quit (D034).
+    # always: comes back whenever Docker starts, e.g. after a reboot or a Docker Desktop quit.
     restart: always
 
-  # The API with the built web UI (R2 W6): docker compose --profile app up -d --build
+  # The API with the built web UI: docker compose --profile app up -d --build
   # Seed it once, no API key needed: docker compose --profile app run --rm api yaan seed --from <path or URL>
   api:
     <<: *yaan
@@ -100,12 +100,12 @@ services:
     ports:
       - "127.0.0.1:${YAAN_API_PORT:-${LORE_API_PORT:-8000}}:8000" # put a TLS proxy in front for a public deployment
 
-  # Sign-in with Google, Okta, Entra ID or any OIDC provider, in front of the API (D133):
+  # Sign-in with Google, Okta, Entra ID or any OIDC provider, in front of the API:
   # YAAN_AUTH=header, YAAN_AUTH_PROXY_SECRET and the OAUTH2_PROXY_* settings in .env, then
   #   docker compose --profile app --profile sso up -d     (then open http://127.0.0.1:4180)
   # oauth2-proxy proves itself to Yaan with Basic auth: <email>:<YAAN_AUTH_PROXY_SECRET>.
   sso:
-    # 7.15.5 fixed several sign-in bypasses in the options used below: don't go under it (D147)
+    # 7.15.5 fixed several sign-in bypasses in the options used below: don't go under it
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
     profiles: ["sso"]
     restart: always
@@ -133,7 +133,7 @@ services:
       # tools' webhooks and the health check come without a person
       OAUTH2_PROXY_SKIP_AUTH_ROUTES: "POST=^/hooks/,GET=^/health$"
 
-  # The connector loop (H1, D108): its own container, so Docker restarts it after a crash or a
+  # The connector loop: its own container, so Docker restarts it after a crash or a
   # reboot, and its healthcheck notices a loop that stopped making rounds.
   #   docker compose --profile app --profile connectors up -d
   worker:
@@ -150,5 +150,5 @@ services:
 
 volumes:
   falkordb-data:
-    # Named as before the rename (Lore, D144), so an existing graph is found again
+    # Named as before the rename (Lore), so an existing graph is found again
     name: lore_falkordb-data

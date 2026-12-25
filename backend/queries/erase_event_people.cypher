@@ -1,4 +1,4 @@
-// erase_event_people.cypher — events that name an erased person as speaker or subject drop the id (F2, D125)
+// erase_event_people.cypher — events that name an erased person as speaker or subject drop the id
 MATCH (e:Event)
 WHERE e.person = $id OR e.speaker = $id
 SET e.person = CASE WHEN e.person = $id THEN null ELSE e.person END,

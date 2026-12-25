@@ -1,4 +1,4 @@
-// rank_companies.cypher — the companies (or customers) whose customers reported a product's issues, with counts per current status and each issue's title, status and report message as evidence; the agent's ranking by issues reported / unresolved / resolved / reopened / dismissed (tool 7 rank, R2)
+// rank_companies.cypher — the companies (or customers) whose customers reported a product's issues, with counts per current status and each issue's title, status and report message as evidence; the agent's ranking by issues reported / unresolved / resolved / reopened / dismissed (tool 7 rank)
 MATCH (:Product {id: $product_id})<-[:IN_PRODUCT]-(i:Issue)-[:REPORTED_BY]->(c:Customer)
 OPTIONAL MATCH (c)-[:WORKS_AT]->(co:Company)
 OPTIONAL MATCH (i)-[:REPORTED_IN]->(m:Artifact)

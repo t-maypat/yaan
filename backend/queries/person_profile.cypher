@@ -1,4 +1,4 @@
-// person_profile.cypher — one person: role, location, org-chart team and manager, working-group community, and their PageRank / betweenness ranks over COLLAB (tool 4 person_profile, R2)
+// person_profile.cypher — one person: role, location, org-chart team and manager, working-group community, and their PageRank / betweenness ranks over COLLAB (tool 4 person_profile)
 MATCH (p:Person {id: $id})
 OPTIONAL MATCH (p)-[:MEMBER_OF]->(t:Team)
 WITH p, collect(DISTINCT t.name) AS teams

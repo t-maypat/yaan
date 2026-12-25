@@ -1,4 +1,4 @@
-// all_derived.cypher — every derived node (claims, issues, extracted decisions), for the one-time rewrite of a graph whose derived layer predates D101
+// all_derived.cypher — every derived node (claims, issues, extracted decisions), for the one-time rewrite of a graph from an early version
 MATCH (c:Claim)
 RETURN c.id AS id, 'Claim' AS label
 LIMIT $limit

@@ -1,6 +1,7 @@
-"""Retention and the access audit log (22.5): what connectors.yaml says is kept, items past it
+"""Retention and the access audit log: what connectors.yaml says is kept, items past it
 refused at the door and forgotten daily, and who was shown what, by id only. The database
-test forgets real nodes in a throwaway graph; every cache it could touch is a temp folder."""
+test forgets real nodes in a throwaway graph; every cache it could touch is a temp folder.
+"""
 
 import json
 import time

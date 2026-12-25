@@ -1,6 +1,7 @@
-"""Logs and metrics (22.4): JSON log lines with request ids, Prometheus text at /metrics for
+"""Logs and metrics: JSON log lines with request ids, Prometheus text at /metrics for
 admins or a scrape token, and the worker's counters carried on its heartbeat. No database:
-FalkorDB's INFO and the graph reads are faked."""
+FalkorDB's INFO and the graph reads are faked.
+"""
 
 import json
 import logging

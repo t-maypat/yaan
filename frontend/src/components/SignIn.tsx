@@ -1,9 +1,9 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { SIGN_IN_EVENT, signIn, signOut } from "../api";
 
-// Org mode signs people in (D100): when an API call answers 401, ask for the token that
+// Org mode signs people in: when an API call answers 401, ask for the token that
 // `yaan token issue "<name>"` printed, trade it for a session cookie this page can't read
-// (D111), and reload so every view asks again as that person. A sign-in proxy never gets
+//, and reload so every view asks again as that person. A sign-in proxy never gets
 // here: it sends the identity itself.
 export function SignIn() {
   const [needed, setNeeded] = useState(false);

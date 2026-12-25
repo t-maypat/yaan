@@ -1,4 +1,4 @@
-// search_vector.cypher — nearest chunks by embedding (score = cosine distance, lower = closer, A3), with filters; for a viewer, only what they may read, before the limit (D131)
+// search_vector.cypher — nearest chunks by embedding (score = cosine distance, lower = closer, A3), with filters; for a viewer, only what they may read, before the limit
 CALL db.idx.vector.queryNodes('Chunk', 'embedding', $fetch, vecf32($qvec)) YIELD node, score
 WITH node, score
 WHERE ($kinds IS NULL OR node.kind IN $kinds)

@@ -1,4 +1,4 @@
-"""The deterministic citation validator (9.0): three rules, then clean-up or abstention."""
+"""The deterministic citation validator: three rules, then clean-up or abstention."""
 
 from app.agent import validator
 from app.agent.contract import SCHEMA, Answer
@@ -47,7 +47,7 @@ def test_headings_and_list_intros_need_no_citation():
 
 
 def test_an_intro_with_nothing_cited_under_it_is_a_statement():
-    """D153: a line ending in ':' or starting with '#' needed no citation wherever it stood, so
+    """A line ending in ':' or starting with '#' needed no citation wherever it stood, so
     a claim could be made with no quote by writing it as a heading."""
     alone = answer(
         "PR 26 was reverted [1].\n\n## PR 26 also broke the login\nIn short:",
@@ -63,7 +63,7 @@ def test_an_intro_with_nothing_cited_under_it_is_a_statement():
 
 
 def test_a_teams_headings_are_held_to_what_stands_under_them():
-    """D153, org mode: a claim written as a heading over an unrelated cited line."""
+    """A claim written as a heading over an unrelated cited line."""
     cite = [(1, "msg:1", "revert PR 26")]
 
     def problems(heading: str, strict: bool = True) -> list[str]:
@@ -175,7 +175,7 @@ def test_autocite_works_per_sentence_when_another_sentence_on_the_line_is_cited(
 
 
 def test_reattribute_moves_a_quote_to_the_one_related_artifact_that_holds_it():
-    """D070: a revert PR's words cited on the PR it reverted."""
+    """A revert PR's words cited on the PR it reverted."""
     texts = {
         "pr:3": ["Add AES-256 encryption at rest"],
         "pr:5": ["Revert PR# 3. This revert is necessary due to a change in product direction."],
@@ -199,7 +199,7 @@ def test_reattribute_moves_a_quote_to_the_one_related_artifact_that_holds_it():
     assert validator.reattribute({**a, "abstain": True}, related, texts)[1] == []
 
 
-# --- grounding, not just provenance (D099) ---------------------------------------------------
+# --- grounding, not just provenance ---------------------------------------------------
 BOB = "eid_e0273792"
 GTEXTS = {
     "msg:1": ["The deploy to staging went fine on Tuesday."],
@@ -301,7 +301,7 @@ def test_reports_listed_in_an_issue_row_share_its_companies():
 
 
 def test_a_number_must_come_from_a_quote_or_a_cited_record():
-    """Rule 7 (D119): counts, days and years a sentence states come from what it cites."""
+    """Rule 7: counts, days and years a sentence states come from what it cites."""
     quoted = gcheck("The deploy to staging went fine on Tuesday, 3 times [1].",
                     [(1, "msg:1", "The deploy to staging went fine on Tuesday")])
     assert any("the number 3 is in none" in p for p in quoted.problems)
@@ -322,7 +322,7 @@ def test_a_number_must_come_from_a_quote_or_a_cited_record():
 
 
 def test_a_not_sentence_is_not_cut_for_lacking_a_not_quote():
-    """D119: a negation check was measured on the dev run and rejected (all 25 sentences it cut
+    """A negation check was measured on the dev run and rejected (all 25 sentences it cut
     were right). "Approved but not merged" stands on a quote that says approved."""
     report = gcheck("Hannah Johnson said it does not require a fix [1].",
                     [(1, "msg:2", "this behavior is expected")])

@@ -1,4 +1,4 @@
-"""The optional LiteLLM provider behind `app/llm.py` (D091; checked against live models, D145).
+"""The optional LiteLLM provider behind `app/llm.py` (checked against live models).
 
 `YAAN_LLM_PROVIDER=litellm` sends `complete()` and `converse()` through LiteLLM instead of the
 Anthropic SDK, so any model LiteLLM supports can play a role: `YAAN_LITELLM_MODEL_EXTRACT`,

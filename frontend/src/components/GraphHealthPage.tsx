@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { type GraphHealth, getGraphHealth } from "../api";
 
-// Graph Health (12.6): what the graph holds and how well it is connected, from the Phase 3 health
+// Graph Health: what the graph holds and how well it is connected, from the health
 // report (`/graph/health`) on the graph the API serves.
 
 const fmt = (n: number) => n.toLocaleString("en");

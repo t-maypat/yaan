@@ -14,7 +14,7 @@ import { type Step, Walk } from "./components/Walk";
 import { SUGGESTIONS, type Suggestion } from "./suggestions";
 import { when } from "./words";
 
-// W7: answer as a person. HERB has no access rules, so the policy is synthetic
+// Answer as a person. HERB has no access rules, so the policy is synthetic
 // (permissions.yaml): the PM planning channels are for their members, meetings for attendees.
 // These are HERB people: the picker shows only in demo mode.
 const VIEWERS: { id: string; label: string }[] = [
@@ -75,7 +75,7 @@ const VIEW_WORDS: Record<View, string> = {
   eval: "Evaluation",
   admin: "Admin",
 };
-// the ops pages, for people.yaml's `admin: true` (everyone in the demo, D133)
+// the ops pages, for people.yaml's `admin: true` (everyone in the demo)
 const OPS: readonly View[] = ["health", "eval", "admin"];
 const viewFromHash = (): View => {
   const h = window.location.hash.slice(1);

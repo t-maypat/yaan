@@ -1,7 +1,7 @@
-"""Answer contract (Phase 9.0; spec docs/CONTEXT.md §9.6).
+"""Answer contract.
 
 The agent's final turn is constrained to SCHEMA by structured output, then validated with
-the Pydantic model. as_of_ms and confidence (§9.6) arrive with the decision tools in slice B.
+the Pydantic model.
 """
 
 from pydantic import BaseModel

@@ -1,5 +1,5 @@
 #!/bin/sh
-# The image runs as an unprivileged user (H1, D108), and ./data is bind-mounted from the host,
+# The image runs as an unprivileged user, and ./data is bind-mounted from the host,
 # so it must be writable by that user. Say how to fix it instead of failing later mid-write.
 set -e
 probe="/app/data/.yaan-write-check-$$"

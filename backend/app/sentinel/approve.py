@@ -1,5 +1,4 @@
-"""Approve or dismiss an alert (11.4): the answer is written back as a decision trace.
-Spec: docs/CONTEXT.md §9.5, D056.
+"""Approve or dismiss an alert: the answer is written back as a decision trace.
 
 A response is itself a Decision, so the next person (or the agent) can ask "what did we do
 last time, and who decided?":
@@ -16,7 +15,7 @@ a dismissal dismisses them all. Nothing is deleted. A second response to the sam
 refused, in the database as well as here (claim_alert_response matches only an open alert).
 
 A response is several writes, and FalkorDB has no multi-statement transaction, so it is made
-safe to interrupt instead (D110): every write is computed first and stored on the alert as it
+safe to interrupt instead: every write is computed first and stored on the alert as it
 is claimed (open -> 'responding'), then applied (each a MERGE or a SET by id), then the alert
 closes. A process that stops midway leaves a 'responding' alert that `complete_stuck` (the
 connector worker, every round) finishes from the stored writes. Approved drafts are sent only
@@ -67,7 +66,7 @@ def respond(
         raise AlertError(f"alert {alert_id!r} is {alert['status']}, not open")
     if not alert["person_id"]:
         raise AlertError(f"no person {person_id!r} to record as the one who responded")
-    # Who may answer for the team (D100): the people the alert notifies, or a lead. Approving
+    # Who may answer for the team: the people the alert notifies, or a lead. Approving
     # sends drafted text to the team's tools, so it is not open to anyone with an id.
     notified = {
         n["id"]

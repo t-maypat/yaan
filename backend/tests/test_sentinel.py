@@ -1,6 +1,6 @@
-"""The Change Sentinel (Phase 11) on an invented graph (fixtures/sentinel_company.cypher).
+"""The Change Sentinel on an invented graph (fixtures/sentinel_company.cypher).
 
-11.2: the blast radius of a decision (impact_of.cypher, D040), for an issue's reopening and
+The blast radius of a decision (impact_of.cypher), for an issue's reopening and
 for a PR's stated action.
 """
 
@@ -309,7 +309,7 @@ class Crash(Exception):
 
 @pytest.mark.parametrize("after", range(7))  # claim, 6 writes, then the close
 def test_a_response_cut_off_after_any_write_is_finished_the_same_way(company, monkeypatch, after):
-    """D110: kill a response after its claim and `after` more writes; complete_stuck ends in
+    """Kill a response after its claim and `after` more writes; complete_stuck ends in
     the same decision trace, draft statuses and alert status as an uninterrupted response."""
     engine.run(company, now_ms=NOW)
     alert_id = f"alert:{REOPENED}"
@@ -369,7 +369,7 @@ def test_a_second_response_and_bad_input_are_refused(company):
         approve.respond(f"alert:{REOPENED}", "approved", "eid_c3", action_ids=["x"], graph=company)
     with pytest.raises(approve.AlertError, match="verdict"):
         approve.respond(f"alert:{REOPENED}", "maybe", "eid_c3", graph=company)
-    # D100: answering for the team takes being notified, or being a lead
+    # answering for the team takes being notified, or being a lead
     notified = {n["id"] for n in alerts_by_id(company)[f"alert:{REOPENED}"]["notifies"]}
     assert "eid_e5" not in notified  # Ed Moss, Marketing Manager
     with pytest.raises(approve.AlertError, match="Ed Moss isn't notified .* isn't a lead"):

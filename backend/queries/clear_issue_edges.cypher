@@ -1,4 +1,4 @@
-// clear_issue_edges.cypher — the edges a changed issue owns (not IN_AREA, which derive owns), removed before the fold links them again (D101)
+// clear_issue_edges.cypher — the edges a changed issue owns (not IN_AREA, which derive owns), removed before the fold links them again
 UNWIND $rows AS r
 MATCH (i:Issue {id: r.id})
 WITH i

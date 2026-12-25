@@ -1,10 +1,10 @@
-"""MCP server (Phase 17.1, D073; spec docs/CONTEXT.md §9.8).
+"""MCP server.
 
 Any MCP client (Claude Code, Claude Desktop, Cursor, another agent) gets Yaan's read-only graph
 tools with the same names, descriptions and JSON schemas the answer agent uses: they are built
 from `tools.REGISTRY`, and every call goes through `loop.call_tool`, so product ids are checked
 and errors come back as tool errors exactly as for the agent. `graph_query` stays inside the
-agent's guard (§9.8). `ask` (on unless YAAN_MCP_ASK=0) runs the whole agent and returns an answer
+agent's guard. `ask` (on unless YAAN_MCP_ASK=0) runs the whole agent and returns an answer
 whose quotes were checked word for word, behind the daily spend cap and a per-minute limit.
 
 Two transports: stdio (`yaan mcp`) and streamable HTTP at `/mcp` on the API (`HttpEndpoint`,
@@ -28,14 +28,14 @@ from app.agent import loop, tools
 from app.config import get_settings
 from app.limits import RateLimiter, person_limits
 
-EXCLUDED = frozenset({"graph_query"})  # raw Cypher stays behind the agent's guard (§9.8)
+EXCLUDED = frozenset({"graph_query"})  # raw Cypher stays behind the agent's guard
 ASK_PER_MINUTE = 10  # stdio and anonymous clients together; signed-in people: their own
 PRODUCT = {
     "type": "string",
     "description": "a product id (the demo's include VizForce); resolve_entity maps names and "
     "codenames to ids",
 }
-# What a client is told the graph holds (D128): the demo's synthetic company, or a team's own
+# What a client is told the graph holds: the demo's synthetic company, or a team's own
 # tools in org mode, which hold no HERB data and must never be described as if they did.
 ORG_INSTRUCTIONS = (
     "Yaan is a time-aware graph of your team's own tools (Slack, GitHub, Jira, Notion and the "
@@ -120,7 +120,7 @@ def tool_list() -> list[types.Tool]:
 
 Limiter = RateLimiter
 ask_limiter = Limiter(ASK_PER_MINUTE)  # one budget for stdio and anonymous HTTP clients
-# a signed-in HTTP client's person: the same per-person limits as /ask and Slack (D124)
+# a signed-in HTTP client's person: the same per-person limits as /ask and Slack
 ask_person_limiter, ask_person_daily_limiter = person_limits()
 
 
@@ -181,7 +181,7 @@ def run(
     name: str, args: dict[str, Any], graph_name: str | None = None, viewer: str | None = None
 ) -> dict:
     """One MCP tool call, blocking (the handlers run it in a worker thread). `viewer` is the
-    signed-in person of an HTTP client (D100): `ask` answers as them and every tool result is
+    signed-in person of an HTTP client: `ask` answers as them and every tool result is
     redacted to what they may see. stdio has no viewer: it is the local user's own process."""
     graph_name = graph_name or graph()
     if name == "ask" and get_settings().yaan_mcp_ask:

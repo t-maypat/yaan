@@ -1,4 +1,4 @@
-"""Yaan was called Lore (D144): old setting names and old eval results still work."""
+"""Yaan was called Lore: old setting names and old eval results still work."""
 
 import json
 

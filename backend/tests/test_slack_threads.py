@@ -1,7 +1,8 @@
-"""Slack threads, edits and deletions (F1, F7, D126), with a fake Slack client and no database:
+"""Slack threads, edits and deletions, with a fake Slack client and no database:
 a reply names its thread's root, the socket's events become items (an unchanged edit costs no
 model call), the sweep finds what the socket missed and infers a deletion only from a complete
-read, and the runner forgets deletions first and keeps them until that works."""
+read, and the runner forgets deletions first and keeps them until that works.
+"""
 
 import pytest
 from slack_sdk.errors import SlackApiError
@@ -203,7 +204,7 @@ def test_the_sweep_runs_in_org_mode_at_start_and_daily_and_never_on_its_own_in_t
 
 
 def test_with_the_socket_the_history_read_is_a_safety_net(conn, monkeypatch):
-    """D132: messages arrive as socket events, so history is read every HISTORY_EVERY_MS,
+    """Messages arrive as socket events, so history is read every HISTORY_EVERY_MS,
     from the last read with a minute's overlap (the socket's items move the cursor)."""
     reads = []
 

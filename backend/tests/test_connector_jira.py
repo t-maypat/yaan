@@ -1,5 +1,6 @@
-"""The Jira connector (17.5) against httpx's mock transport: no network, no token. Payload
-shapes follow Jira Cloud REST v3 (search/jql, issue changelog, issue comments, ADF bodies)."""
+"""The Jira connector against httpx's mock transport: no network, no token. Payload
+shapes follow Jira Cloud REST v3 (search/jql, issue changelog, issue comments, ADF bodies).
+"""
 
 import json
 
@@ -185,7 +186,7 @@ def test_comments_go_on_the_ticket(conn, monkeypatch):
     path, body = conn.seen["posted"][-1]
     assert path.endswith("/issue/VIZ-1/comment")
     target = "msg:synthetic-jira-VIZ-1-change-101"
-    # a retry: found by its marker in the footer (D110), not posted twice
+    # a retry: found by its marker in the footer, not posted twice
     again = conn.post({"id": "a1", "kind": "doc_fix", "target_id": target, "draft": "x"})
     assert again == ref and len(conn.seen["posted"]) == 1
     panel, items, footer = body["content"]  # a Yaan panel, one list item a line, the footer
@@ -217,7 +218,7 @@ def test_adf_round_trip():
     assert jira.adf_text(jira.adf("a\n\nb")) == "a\nb\n"
 
 
-# --- any workflow, any language; the org's own conventions (F14, D128) ------------------------
+# --- any workflow, any language; the org's own conventions ------------------------
 def test_jiras_done_category_decides_in_any_workflow_or_language():
     # categories known: the names don't matter
     assert jira.change_kind("En cours", "Erledigt", False, True) == "issue_resolved"

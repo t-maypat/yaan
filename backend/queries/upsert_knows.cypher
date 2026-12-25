@@ -1,4 +1,4 @@
-// upsert_knows.cypher — (Person)-[:KNOWS {doa_abs, doa_norm, author, deliveries, first, discussion, score, first_ms, last_ms, refs}]->(Area): degree-of-authorship expertise with recency (10.2, §9.7)
+// upsert_knows.cypher — (Person)-[:KNOWS {doa_abs, doa_norm, author, deliveries, first, discussion, score, first_ms, last_ms, refs}]->(Area): degree-of-authorship expertise with recency
 UNWIND $rows AS r
 MATCH (p:Person {id: r.person_id})
 MATCH (a:Area {id: r.area_id})

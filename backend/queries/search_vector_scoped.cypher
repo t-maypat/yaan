@@ -1,4 +1,4 @@
-// search_vector_scoped.cypher — exact nearest chunks within one product (cosine distance, lower = closer, A3), with filters (D042); for a viewer, only what they may read, before the limit (D131)
+// search_vector_scoped.cypher — exact nearest chunks within one product (cosine distance, lower = closer, A3), with filters; for a viewer, only what they may read, before the limit
 MATCH (:Product {id: $product_id})<-[:IN_PRODUCT]-(a:Artifact)-[:HAS_CHUNK]->(node:Chunk)
 WHERE ($kinds IS NULL OR node.kind IN $kinds)
   AND ($since_ms IS NULL OR node.ts_ms >= $since_ms)

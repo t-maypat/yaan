@@ -1,4 +1,4 @@
-"""Notion connector (17.6, D073-D074): documents and their review in, corrections out.
+"""Notion connector: documents and their review in, corrections out.
 
 In: each child page of the demo page shared with the integration is a document. Yaan reads it
 the way it reads HERB's: a Doc artifact (its blocks as text), the message that shared it in the
@@ -6,7 +6,7 @@ planning channel `connectors.yaml` maps (so `doc_discussion` finds its review), 
 comment as a review message in that channel. "Who reviewed the spec and what did they suggest?"
 then works on a real Notion page. Text inside toggles, columns, tables and nested lists is read
 too, and people go by the name and work email Notion has for them, when the integration may read
-user information (D153).
+user information.
 Out: a correction aimed at a Notion document, or at one of its comments, becomes a page comment.
 """
 
@@ -54,7 +54,7 @@ def rich(parts: list[dict[str, Any]] | None) -> str:
 
 class NotionConnector:
     name = "notion"
-    reads = ("child pages of the pages you name", "page comments")  # README (D128)
+    reads = ("child pages of the pages you name", "page comments")  # README
     writes = ("comments on the page",)
 
     def __init__(
@@ -137,7 +137,7 @@ class NotionConnector:
         items: list[Item] = []
         now = int(time.time() * 1000)
         # a new comment may not change the page's edit time: every page's comments are read
-        # every COMMENTS_EVERY_MS, an edited page's at once (D132; before, every round)
+        # every COMMENTS_EVERY_MS, an edited page's at once
         comments_due = self._comments_ms is None or now - self._comments_ms >= COMMENTS_EVERY_MS
         for block in self._all(f"/v1/blocks/{self.page_id}/children"):
             if block.get("type") != "child_page":
@@ -242,7 +242,7 @@ class NotionConnector:
             return None
         mark = render.marker(action)
         url = f"https://www.notion.so/{page}"
-        for c in self._all("/v1/comments", block_id=page):  # sent before? (D110)
+        for c in self._all("/v1/comments", block_id=page):  # sent before?
             if mark in "".join(t.get("plain_text", "") for t in c.get("rich_text") or []):
                 return url
         body = action["draft"][: 2000 - len(mark) - 2] + f"\n{mark}"

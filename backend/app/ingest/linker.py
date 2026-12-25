@@ -1,4 +1,4 @@
-"""S4 Deterministic linking (no LLM). Built in Phase 6.
+"""S4 Deterministic linking, no LLM.
 
 Everything that can be resolved from ids, urls and dictionaries, before any extraction:
 - urls in text -> (Artifact)-[:SHARES {url}]->(Artifact) for the PR, doc or link with that
@@ -14,7 +14,6 @@ Everything that can be resolved from ids, urls and dictionaries, before any extr
 Every surface form found is counted on its artifact (`mention_count`), and the ones that
 couldn't be resolved are kept in `unresolved` ("speaker:Fiona Miller", "url:..."), so the
 health report can compute the unresolved-mention rate from the graph itself.
-Spec: docs/CONTEXT.md §9.3 (S4), §6.4, §3.1 #5. Decisions: D037.
 """
 
 import json
@@ -31,7 +30,7 @@ from app.ingest.structural import Metadata, channel_rows, slug
 
 URL = re.compile(r"https?://[^\s<>|\"]+")
 URL_TAIL = ".,;:!?)]}'"
-EID = re.compile(r"\beid_[0-9a-f]{8}(?:[0-9a-f]{8})?\b")  # 16 digits: met in tools (D130)
+EID = re.compile(r"\beid_[0-9a-f]{8}(?:[0-9a-f]{8})?\b")  # 16 digits: met in tools
 CUSTOMER_ID = re.compile(r"\bCUST-\d+\b")
 SPEAKER = re.compile(r"^([^:\n]{2,60}): ", re.MULTILINE)
 # "Revert PR# 8: Implement GraphQL Server": the PR that undoes PR 8 of the same repository.
@@ -76,7 +75,7 @@ def dictionaries(
     aliases: dict[str, list[str]] | None = None,
 ) -> Dictionaries:
     """`aliases`: codenames known already (the graph's Product.aliases), beside the ones the
-    artifacts' renamed channels show (D113: the live linker has no channel history)."""
+    artifacts' renamed channels show (the live linker has no channel history)."""
     by_url: dict[str, str] = {}
     active: dict[str, set[str]] = defaultdict(set)
     surfaces: dict[str, str] = {}
@@ -157,7 +156,7 @@ def build_rows(
     """All link rows for the given products, plus a log of every unresolved mention.
     `context` artifacts only resolve urls, names and revert targets; they aren't linked again
     (the live path links one new artifact against what is already loaded, 17.2, looked up in
-    the graph for that artifact, D113). `aliases`: product codenames already known."""
+    the graph for that artifact). `aliases`: product codenames already known."""
     pool = {p: [*arts, *(context or {}).get(p, [])] for p, arts in products.items()}
     d = dictionaries(meta, pool, aliases)
     rows: dict[str, list[dict[str, Any]]] = {name: [] for name in LOAD_ORDER}
@@ -193,7 +192,7 @@ def link_reverts(
     """(PR)-[:REVERTS]->(PR): a "Revert PR# N" pull request undoes PR N of its own repository.
 
     The question "which PRs were reverted?" asks for the originals, and only the revert's
-    title says which one it undoes (D047). Returns the reverts whose target isn't loaded.
+    title says which one it undoes. Returns the reverts whose target isn't loaded.
     """
     by_number = {
         (a.meta.get("repo"), str(a.meta.get("number"))): a.id
@@ -277,7 +276,7 @@ def link_artifact(
 
 
 def write_unresolved(entries: list[dict[str, Any]], path: Path | None = None) -> Path:
-    """data/logs/link_unresolved.jsonl: every mention linking couldn't resolve (6.3)."""
+    """data/logs/link_unresolved.jsonl: every mention linking couldn't resolve."""
     path = path or get_settings().data_dir / "logs" / "link_unresolved.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="\n") as f:

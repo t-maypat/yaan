@@ -1,12 +1,11 @@
-"""Blast radius of a decision change (11.2, tool 11). Spec: docs/CONTEXT.md §9.5, D040.
+"""Blast radius of a decision change (tool 11).
 
 One graph read (queries/impact_of.cypher) gathers what a state change touches. For an issue,
 that is the PR that FIXES it with its author and reviewers, the REPORTED_BY customers and
 the companies they WORK_AT, the assignees, and the other issues on the same component. For a
 PR, it is the author, the reviewers and the issues it fixes. Both also get the artifacts and
 the person behind the state the decision replaced (e.g. the message that said "fixed"), the
-teams WORKS_ON the product, and CAUSED decisions up to 3 hops. There are no ASSUMES edges
-(R1-4: P2).
+teams WORKS_ON the product, and CAUSED decisions up to 3 hops.
 
 Every item says why it is in the radius (`why`) and what it hangs off (`via`). A person who
 is in for several reasons (e.g. the fix's author is also the assignee) appears once in
@@ -58,7 +57,7 @@ def impact_of(decision_id: str, *, graph: str | None = None, limit: int = 25) ->
 
 
 def person_radius(person_id: str, *, graph: str | None = None, limit: int = 50) -> dict[str, Any]:
-    """What depends on one person (11.5, D062): the areas they are the only author of, the
+    """What depends on one person: the areas they are the only author of, the
     people who also know those areas (possible backups, best first) and their manager. Same
     shape as impact_of, so the Inbox draws it the same way."""
     rows = db.run("person_radius", {"person_id": person_id, "limit": limit}, graph=graph).rows
@@ -76,7 +75,7 @@ def person_radius(person_id: str, *, graph: str | None = None, limit: int = 50) 
             backups.setdefault(r["via"], []).append(r)
     for area_backups in backups.values():
         area_backups.sort(key=lambda r: -float(r["detail"] or 0))
-    # how close each area's best backup already is to the person (shortestPath, D065)
+    # how close each area's best backup already is to the person (shortestPath)
     from app.agent.tools import collab_paths
 
     best = {b[0]["id"] for b in backups.values() if b}

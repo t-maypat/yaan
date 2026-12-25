@@ -1,14 +1,14 @@
-"""Linear connector (D090; checked against the live API, D145): issues in, comments out.
+"""Linear connector (checked against the live API): issues in, comments out.
 
 Linear states a ticket's facts outright, so like Jira each issue becomes messages in the bug
 channel `connectors.yaml` maps (`linear.channel`), with deterministic events and no LLM:
 - the issue's creation -> `issue_reported` (title, customer ids in the description, assignee);
 - a move into a state of type completed -> `issue_resolved`, canceled or duplicate ->
   `issue_dismissed`, out of those -> `issue_reopened`: each at its time and by whoever made it,
-  from the issue's history (D148). An automation has no name there: the assignee stands for it.
+  from the issue's history. An automation has no name there: the assignee stands for it.
   Where the history can't be read, only the current state counts (completedAt / canceledAt);
 - a comment -> a message the extractor reads like any other.
-Every event carries the issue's key, which is its identity here (D148, like Jira's).
+Every event carries the issue's key, which is its identity here (like Jira's).
 Out: a ticket comment on an issue a Linear issue reported, or any draft aimed at one of its
 messages, becomes a comment on the issue (rendered as Markdown, which Linear comments take).
 
@@ -154,7 +154,7 @@ class LinearConnector(HttpConnector):
             after = page["pageInfo"]["endCursor"]
 
     def states(self, since_ms: int) -> list[truth.State]:
-        """Every issue changed since then and whether it is done, from the list alone (D154)."""
+        """Every issue changed since then and whether it is done, from the list alone."""
         flt = {"team": {"key": {"eq": self.team}}, "updatedAt": {"gt": to_iso(since_ms)}}
         out, after = [], None
         while True:
@@ -200,7 +200,7 @@ class LinearConnector(HttpConnector):
         out.sort(key=lambda m: to_ms(m["at"]))
         settled = bool(out) and out[-1]["kind"] != "issue_reopened"
         now = SETTLED.get((issue.get("state") or {}).get("type"))
-        if now and not settled:  # no move says so: created as done, or imported (D154)
+        if now and not settled:  # no move says so: created as done, or imported
             at = issue.get("completedAt" if now == "issue_resolved" else "canceledAt")
             out.append(move("state", now, issue["state"]["name"], at or issue["createdAt"]))
         return out
@@ -214,7 +214,7 @@ class LinearConnector(HttpConnector):
         assignee = self.who(issue["assignee"]["id"]) if issue.get("assignee") else None
         customers = self.maps.customers("linear", f"{title}\n{description}")
         created = to_ms(issue["createdAt"])
-        ticket = f"linear:{key}"  # the issue's identity, whatever its title (D148)
+        ticket = f"linear:{key}"  # the issue's identity, whatever its title
         head = f"Linear {key} '{title}'"
         text = (
             f"{description}\n{head} reported"

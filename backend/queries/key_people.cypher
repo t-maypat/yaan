@@ -1,4 +1,4 @@
-// key_people.cypher — each product's first truck-factor person and the areas they are the only author of, in any product: the input for key_person alerts (11.5, D062)
+// key_people.cypher — each product's first truck-factor person and the areas they are the only author of, in any product: the input for key_person alerts
 MATCH (pr:Product)
 WHERE size(coalesce(pr.truck_people, [])) > 0
 WITH pr, pr.truck_people[0] AS pid, pr.truck_factor AS tf

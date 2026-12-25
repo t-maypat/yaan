@@ -1,8 +1,8 @@
-"""The eval harness (Phase 5): HERB's scoring rules, the run folder, the results summary.
+"""The eval harness: HERB's scoring rules, the run folder, the results summary.
 
 No LLM is called: the judge runs on test_llm's fake Anthropic client, and run_herb on a
 fake system. Expected numbers come from running HERB's own evaluate.py on a made-up output
-with a stub judge (docs/decisions.md D035).
+with a stub judge.
 """
 
 import json

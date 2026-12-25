@@ -1,5 +1,5 @@
 #!/bin/sh
-# ./yaan <command> runs the Yaan CLI inside the api container, from any folder (D143).
+# ./yaan <command> runs the Yaan CLI inside the api container, from any folder.
 # It joins the running api (exec), or starts a throwaway one when the stack is down (run --rm),
 # so `./yaan seed` works before `up` and `./yaan token issue` works on a live stack.
 # Paths such as data/backups/<file> mean the same here as in the container: both are the repo root.

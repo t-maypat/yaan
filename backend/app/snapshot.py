@@ -1,4 +1,4 @@
-"""`yaan snapshot` and `yaan seed` (Phase 15.2, R2 W6): Yaan without LLM calls or an API key.
+"""`yaan snapshot` and `yaan seed`: Yaan without LLM calls or an API key.
 
 A snapshot is one file, `snapshots/lore-snapshot.tar.gz`:
 - `graphs/<graph>.dump`: the graph as FalkorDB's own DUMP payload (nodes, edges, properties,
@@ -14,7 +14,7 @@ admin user: the writer's ACL has neither command. A DUMP payload carries FalkorD
 version, so it restores on the pinned tag (FALKORDB_TAG); the manifest says which one made it.
 
 The manifest's sha256s only catch a damaged file: whoever made the file wrote them too. So the
-whole file's sha256 is also pinned outside it (H2, D111): `snapshot` writes it to SHA256SUMS
+whole file's sha256 is also pinned outside it: `snapshot` writes it to SHA256SUMS
 next to the file, the release's line is committed in snapshots/SHA256SUMS, and `seed` refuses
 a file no pin names, unless told `unpinned` (a snapshot you made yourself elsewhere). The
 graph payload is RESTOREd as the Redis admin, so an unchecked file must not get that far.

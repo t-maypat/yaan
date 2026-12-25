@@ -1,5 +1,6 @@
-"""Outgoing messages per tool (D083), from the drafts the live run of 18 Oct actually sent:
-cited ids become links to their sources, quotes stay word for word, nothing is lost."""
+"""Outgoing messages per tool, from the drafts the live run of 18 Oct actually sent:
+cited ids become links to their sources, quotes stay word for word, nothing is lost.
+"""
 
 import json
 
@@ -67,7 +68,7 @@ def test_an_unknown_shape_still_posts_with_ids_linked():
 def test_github_markdown_quotes_under_their_lead_with_links():
     md = render.markdown({"id": "act:7", "kind": "ticket_comment", "draft": TICKET}, resolve)
     assert md.startswith("### Yaan Sentinel · Follow-up")
-    assert md.endswith("<!-- yaan-action:act:7 -->")  # found again on a retry (D110)
+    assert md.endswith("<!-- yaan-action:act:7 -->")  # found again on a retry
     assert "- **Now 'reopened' since 2026-10-18** · [Message in #vizforce-bugs](" in md
     assert f"  > {QUOTE}" in md
     assert "([PR #1](https://github.com/t-maypat/lore-sandbox/pull/1), merged)" in md

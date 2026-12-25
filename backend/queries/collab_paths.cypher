@@ -1,4 +1,4 @@
-// collab_paths.cypher — the shortest COLLAB path (at most 4 hops) between each given pair of people: how a listed owner reaches the real expert, or how close a backup already is to a key person (10.5, D065)
+// collab_paths.cypher — the shortest COLLAB path (at most 4 hops) between each given pair of people: how a listed owner reaches the real expert, or how close a backup already is to a key person
 UNWIND $pairs AS pair
 MATCH (a:Person {id: pair.a})
 MATCH (b:Person {id: pair.b})

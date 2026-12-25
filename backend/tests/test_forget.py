@@ -1,7 +1,8 @@
-"""Forgetting (F2, D125): `forget` removes every copy of an item's words and keeps a tombstone;
+"""Forgetting: `forget` removes every copy of an item's words and keeps a tombstone;
 `erase_person` does that for everything a person wrote and takes them out of the org. The
 guard below fails when a write query stores words on a label `forget` doesn't cover. The rest
-run the live path on a real graph (events are given, so no LLM)."""
+run the live path on a real graph (events are given, so no LLM).
+"""
 
 import json
 import re
@@ -145,7 +146,7 @@ def test_forgetting_a_message_removes_its_words_and_rebuilds_without_it(story):
 
 
 def test_a_restore_does_not_bring_back_what_was_forgotten_since(story, tmp_path):
-    """D153: a backup made before still holds the words. Restoring it brought the deleted
+    """A backup made before still holds the words. Restoring it brought the deleted
     message and the erased person back, and nothing said so."""
     from app import backup
 
@@ -208,7 +209,7 @@ def test_the_commands_are_dry_runs_until_told_and_refuse_a_listed_person(story, 
     assert json.loads(capsys.readouterr().out)["artifacts"] == 1
 
 
-# --- threads, edits and deletions from a source (F1, F7, D126) ------------------------------
+# --- threads, edits and deletions from a source ------------------------------
 def in_thread(a: Artifact, root: Artifact) -> Artifact:
     return a.model_copy(update={"meta": {**a.meta, "thread_id": root.id}})
 

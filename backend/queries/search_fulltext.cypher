@@ -1,4 +1,4 @@
-// search_fulltext.cypher — keyword hits on chunk text (higher score = better), with filters; for a viewer, only what they may read, before the limit (D131)
+// search_fulltext.cypher — keyword hits on chunk text (higher score = better), with filters; for a viewer, only what they may read, before the limit
 CALL db.idx.fulltext.queryNodes('Chunk', $q) YIELD node, score
 WITH node, score
 WHERE ($kinds IS NULL OR node.kind IN $kinds)

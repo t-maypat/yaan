@@ -1,4 +1,4 @@
-"""Citation validator, deterministic (Phase 9.0; spec docs/CONTEXT.md §9.6).
+"""Citation validator, deterministic.
 
 Three rules, checked in code (no LLM):
 1. a cited artifact must have come back from a tool in this turn;
@@ -9,10 +9,10 @@ The loop gives the model one repair round with the problems listed; `clean` then
 whatever still fails, and an answer with nothing left becomes an abstention.
 
 `autocite` runs first: a line with no marker that names the exact url of an artifact a tool
-returned gets a citation to that artifact, quoting the url (D051). The quote is still
+returned gets a citation to that artifact, quoting the url. The quote is still
 checked word for word like any other; the model just forgot to put the marker on that line.
 
-`reattribute` runs next (D070): a quote that isn't in the artifact it cites, but is word for
+`reattribute` runs next: a quote that isn't in the artifact it cites, but is word for
 word in exactly one artifact nested in the same tool row (a PR and the PR that reverted it),
 is pointed at that artifact. Every bad quote of the 17 Oct dev run was a revert PR's words
 cited on the PR it reverted. Two or more candidates leave the citation failing.
@@ -29,8 +29,8 @@ SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 BULLET = re.compile(r"^\s*(?:[-*+]|\d+[.)])(?:\s+|$)")
 URL = re.compile(r"https?://[^\s)\]>\"'`]+")
 
-# Grounding, not just provenance (D099). A quote that is verbatim but says nothing ("a", an id)
-# proved only that the artifact exists; these rules ask that it back the sentence:
+# A verbatim quote that says nothing ("a", an id) proves only that the artifact exists. These rules
+# ask that the quote support the sentence:
 # 4. a quote has at least MIN_QUOTE_WORDS words and MIN_QUOTE_CHARS characters, unless the
 #    sentence citing it repeats it (a title, an id or a link the sentence names);
 # 5. a sentence shares at least one content word or identifier with the quotes it cites;
@@ -44,7 +44,7 @@ IDENT = re.compile(
     re.I,
 )
 # 7. every number a sentence states (outside its identifiers) is in a quote or in the cited
-#    records: a count, a date's day or year, a version, not one the model added (H5, D119).
+#    records: a count, a date's day or year, a version, not one the model added.
 #    A negation check (a "not" sentence needs a quote that negates) was measured on the dev
 #    run and rejected: all 25 sentences it cut were correct ("approved but not merged").
 NUMBER = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)*(?![\w])")
@@ -133,7 +133,7 @@ def needs_citation(unit: str) -> bool:
 def stands_alone(unit: str, lines: list[str], i: int, valid: set[int]) -> bool:
     """A heading or a list intro ("Two bugs came back:") with nothing cited under it. It needs
     no citation of its own because what follows carries one; when nothing does, it is a
-    statement like any other, and it was the one way to say something with no quote (D153). None
+    statement like any other, and it was the one way to say something with no quote. None
     of the 170 intros in the development runs' raw answers stands alone."""
     text = BULLET.sub("", MARKER.sub("", unit)).strip()
     if not re.search(r"\w", text) or {int(m) for m in MARKER.findall(unit)} & valid:
@@ -157,7 +157,7 @@ def unbacked(
     facts: dict[str, set[str]],
     related: dict[str, set[str]],
 ) -> str | None:
-    """Why what stands under a heading or an intro doesn't carry it, or None (D153). Its ids and
+    """Why what stands under a heading or an intro doesn't carry it, or None. Its ids and
     numbers must be there (or be the number of cited lines), and so must one of its words, in the
     lines, their quotes or the records they cite: "## Dana leaked the key" over a cited line
     about a merge said something nobody had said."""
@@ -200,7 +200,7 @@ def check(
 ) -> Report:
     """Validate an answer against what tools returned (`seen`), the artifacts' texts, their
     tool records (`facts`) and the artifacts nested with them in one tool row (`related`).
-    `strict` (org mode, D153): a heading or an intro is held to what stands under it too."""
+    `strict` (org mode): a heading or an intro is held to what stands under it too."""
     report = Report()
     if answer["abstain"]:
         return report
@@ -330,7 +330,7 @@ def autocite(
     """Cite marker-less sentences that name a returned artifact's own url (`urls`: url -> id).
     With `texts`, only a line that says little beyond the artifact's own words (a title and
     its link) is cited: "Revenue fell 40% after <url> shipped" claims more than the link
-    shows, so it keeps no marker and must be cited by the model or dropped (D099)."""
+    shows, so it keeps no marker and must be cited by the model or dropped."""
     if answer["abstain"]:
         return answer, []
     citations = list(answer["citations"])
@@ -397,7 +397,7 @@ def indent(line: str) -> int:
 
 def cited_children(lines: list[str], i: int, valid: set[int]) -> bool:
     """Do the lines indented under lines[i] carry a valid citation? A list item such as
-    "- PR #13: <url>" is backed by the cited sub-items under it (D047)."""
+    "- PR #13: <url>" is backed by the cited sub-items under it."""
     depth = indent(lines[i])
     for line in lines[i + 1 :]:
         if not line.strip():

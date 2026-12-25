@@ -1,4 +1,4 @@
-// erase_event_mentions.cypher — an erased person's @-mention in others' events becomes the placeholder (same length, so quote offsets still hold) (F2, D125)
+// erase_event_mentions.cypher — an erased person's @-mention in others' events becomes the placeholder (same length, so quote offsets still hold)
 MATCH (e:Event)
 WHERE e.artifact_id IN $ids
 SET e.quote = replace(e.quote, $mention, $placeholder)

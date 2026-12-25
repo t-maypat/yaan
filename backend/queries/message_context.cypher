@@ -1,4 +1,4 @@
-// message_context.cypher — one message as conversation context (a thread's root, read with every reply however old) (F1, D126)
+// message_context.cypher — one message as conversation context (a thread's root, read with every reply however old)
 MATCH (m:Artifact {id: $id})
 WITH m
 OPTIONAL MATCH (p:Person)-[:AUTHORED]->(m)

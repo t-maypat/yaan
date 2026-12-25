@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { type AdminOverview, type AuditLine, getAdmin, getAudit, retryDead, revokeToken } from "../api";
 
-// Admin (21.7, D133): what someone running Yaan checks, for people.yaml's `admin: true` (everyone
+// Admin: what someone running Yaan checks, for people.yaml's `admin: true` (everyone
 // in the demo, which has no sign-in). The same facts as `yaan connectors status | dead`,
 // `yaan token list` and `yaan people`; issuing a token stays in the CLI, where it is shown once.
 
@@ -206,7 +206,7 @@ export function AdminPage() {
   );
 }
 
-// The daily comparison with the tools themselves (D154): tickets and pull requests changed in the
+// The daily comparison with the tools themselves: tickets and pull requests changed in the
 // last week, and the ones that stand here otherwise.
 function Truth({ check }: { check: AdminOverview["check"] }) {
   const sources = Object.entries(check.sources ?? {});
@@ -233,7 +233,7 @@ function Truth({ check }: { check: AdminOverview["check"] }) {
   );
 }
 
-// The access audit log (22.5): item ids only, never words; `yaan audit` reads the same lines.
+// The access audit log: item ids only, never words; `yaan audit` reads the same lines.
 function AuditLog({ name }: { name: (id: string) => string }) {
   const [person, setPerson] = useState("");
   const [lines, setLines] = useState<AuditLine[] | null>(null);

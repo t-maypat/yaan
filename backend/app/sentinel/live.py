@@ -1,4 +1,4 @@
-"""Live ingestion (11.6): one new message -> S1-S8 -> Sentinel, on the demo graph only. D057.
+"""Live ingestion: one new message -> S1-S8 -> Sentinel, on the demo graph only.
 
 `ingest` takes one Slack message and runs the same pipeline as the batch, scoped to it:
 - S1 validate it as an Artifact;
@@ -7,7 +7,7 @@
 - S4 link its mentions;
 - S5-S6 extract its events (one unit, one cached LLM call) and verify each quote, before any
   graph write, so a slow model call never holds the writer lock;
-- the kept events become `:Event` nodes (D101), and S7-S8 fold the artifact's product from
+- the kept events become `:Event` nodes, and S7-S8 fold the artifact's product from
   the graph's events: only the derived nodes that changed are rewritten;
 - the Sentinel judges the result.
 Graph writes run under the graph's writer lock (db.writer_lock), shared with the connector loop
@@ -19,11 +19,11 @@ live message folds over them too; `reset_demo` copies lore_herb into lore_demo (
 and clears that folder.
 
 Writes go to the demo graph only: `ingest` and `reset_demo` refuse the main graph. In org mode
-(YAAN_DATA_MODE=org, app/org.py, D097) they go to the org graph instead: no rule-5 id check,
+(YAAN_DATA_MODE=org, app/org.py) they go to the org graph instead: no rule-5 id check,
 people are registered on first sight, the fold reads only that graph's own live events, and
 `reset_demo` refuses, so nothing from HERB ever reaches a team's graph.
 
-`ingest_artifact` (17.2, D074) is the same path for any artifact a connector brings: a message,
+`ingest_artifact` is the same path for any artifact a connector brings: a message,
 a pull request, a document. A connector may pass deterministic `events` (a Jira status change
 is a structured fact, so no LLM reads it; each quote is still checked against the text), and
 `replace=True` re-ingests a newer version of an artifact already in the graph (a PR that got a
@@ -81,7 +81,7 @@ def reset_demo(graph: str | None = None) -> dict[str, Any]:
         writer.select_graph(graph).delete()
     writer.select_graph(get_settings().yaan_graph).copy(graph)
     shutil.rmtree(live_dir(graph), ignore_errors=True)
-    fold.forget_memo(graph)  # a new derived layer: the next fold writes in full (D142)
+    fold.forget_memo(graph)  # a new derived layer: the next fold writes in full
     return {"graph": graph, "copied_from": get_settings().yaan_graph, "ms": _ms(t0)}
 
 
@@ -144,13 +144,13 @@ Batch = list[tuple[Artifact, list[dict[str, Any]] | None, bool]]
 def ingest_batch(
     items: Batch, graph: str | None = None, workers: int = 1
 ) -> list[dict[str, Any] | Exception]:
-    """Many artifacts, one graph pass (D112): each is checked and extracted on its own (S1,
+    """Many artifacts, one graph pass: each is checked and extracted on its own (S1,
     S5-S6, outside the writer lock), then, under one lock, each one's S2-S4 and events, ONE
     fold per product they touch and ONE Sentinel pass over every chain those folds changed.
     A connector round's cost no longer grows with the number of items in it. Returns, in
     order, each item's result or the exception that stopped it; an exception in the shared
     fold or Sentinel is every written item's (the runner retries them). `workers`: items
-    extracted at once (a backfill); the spend cap holds across them (D098)."""
+    extracted at once (a backfill); the spend cap holds across them."""
     from concurrent.futures import ThreadPoolExecutor
 
     graph = demo_graph(graph)
@@ -158,7 +158,7 @@ def ingest_batch(
 
     def prepare(n: int) -> dict[str, Any] | Exception:
         a, events, replace = items[n]
-        try:  # an item's context: the batch's items before it, whatever happens to them
+        try:  # an item's context is the batch's earlier items, even ones that fail
             return _prepare(a, graph, events, replace, artifacts[:n])
         except Exception as e:  # this item only
             return e
@@ -205,7 +205,7 @@ def _prepare(
     received_ms = int(time.time() * 1000)
     t0 = time.perf_counter()
     stages: dict[str, float] = {}
-    # forgotten, or by an erased person: never in again, and nobody registered for it (D125)
+    # forgotten, or by an erased person: refused, and no person is registered for it
     if why := forget.blocked([a], graph).get(a.id):
         raise LiveError(f"{a.id!r} is not taken: {why}")
     if org.active():  # a team's own item: register the people it involves, then read the org
@@ -216,7 +216,7 @@ def _prepare(
         check_synthetic(a.id)
     if a.kind not in LIVE_KINDS:
         raise LiveError(f"live ingestion takes {LIVE_KINDS}, not {a.kind!r}")
-    if a.kind == "meeting":  # nobody wrote it: who spoke is who may read it (D152)
+    if a.kind == "meeting":  # a meeting has no author; those who spoke may read it
         if not set(a.participants) & set(meta.employees):
             raise LiveError("nobody in this meeting is known, so nobody could read it")
     elif a.author_eid not in meta.employees:
@@ -276,7 +276,7 @@ def _write_batch(ready: list[dict[str, Any]], graph: str) -> None:
         fold_ms = _ms(t)
         # S9 (areas, KNOWS, truck factor, precedents, USES) reads the whole graph, and
         # minutes-old expertise is fine: marked due here, rebuilt by derive_if_due at most
-        # every DERIVE_EVERY_S, not on every message (D112). The Sentinel judges the chains
+        # every DERIVE_EVERY_S, not on every message. The Sentinel judges the chains
         # these folds changed.
         mark_due(graph)  # now, under the lock
         t = time.perf_counter()
@@ -284,7 +284,7 @@ def _write_batch(ready: list[dict[str, Any]], graph: str) -> None:
         sentinel = engine.run(graph, topics=topics)
         sentinel.pop("report")
         sentinel_ms = _ms(t)
-    except Exception as e:  # the shared part failed: every written item retries
+    except Exception as e:  # the fold or the Sentinel failed: every written item retries
         for p in written:
             p["error"] = e
         return
@@ -316,12 +316,12 @@ def _write_one(p: dict[str, Any], graph: str) -> None:
     t = time.perf_counter()
     rows = structural.product_rows(product, [a], set(meta.employees), received_ms)
     rows["upsert_channels"] = []  # the channel exists (checked above); don't overwrite it
-    if org.active():  # the customers its tickets name, before the fold links them (D149)
+    if org.active():  # the customers its tickets name, before the fold links them
         rows["upsert_customers"] = org.customers_named(p["kept"])
     else:  # HERB's product carries codenames; an org's is created here if new
         rows["upsert_products"] = []
     structural.load(rows, graph)
-    if again and a.kind == "pr":  # the states its record no longer gives go (D148)
+    if again and a.kind == "pr":  # the states its record no longer gives go
         keep = [r["id"] for r in rows["upsert_decisions"]]
         gone = {"topic": f"{a.id}/status", "keep": keep}
         db.run("clear_pr_states", gone, graph=graph, readonly=False)
@@ -332,7 +332,7 @@ def _write_one(p: dict[str, Any], graph: str) -> None:
     stages["s3_chunk_embed"] = _ms(t)
 
     t = time.perf_counter()
-    # linked against what is already loaded, looked up in the graph for this artifact (D113):
+    # linked against what is already loaded, looked up in the graph for this artifact:
     # a url in the text finds its PR, doc or link, "Revert PR# N" finds N, a codename its
     # product, whichever came first
     known, aliases = link_context(a, graph)
@@ -348,8 +348,8 @@ def _write_one(p: dict[str, Any], graph: str) -> None:
 
 
 def link_context(a: Artifact, graph: str) -> tuple[list[Artifact], dict[str, list[str]]]:
-    """What the linker needs to know about what is already loaded, for one new artifact
-    (D113): the PRs, docs and links its urls name, the PR a "Revert PR# N" title undoes, and
+    """What the linker needs to know about what is already loaded, for one new artifact:
+the PRs, docs and links its urls name, the PR a "Revert PR# N" title undoes, and
     the product's codenames. Indexed lookups for this artifact only, where the live path used
     to read every live artifact so far from a log that only grew."""
     product = a.product_hint
@@ -384,7 +384,7 @@ def link_context(a: Artifact, graph: str) -> tuple[list[Artifact], dict[str, lis
 
 
 def with_channel_kind(a: Artifact, graph: str) -> tuple[Artifact, bool]:
-    """`a` carrying its channel's declared kind (what extraction reads from it, D116), and
+    """`a` carrying its channel's declared kind (what extraction reads from it), and
     whether the channel is in the graph at all."""
     if not a.channel_id:
         return a, False
@@ -394,12 +394,12 @@ def with_channel_kind(a: Artifact, graph: str) -> tuple[Artifact, bool]:
     return a, bool(rows)
 
 
-EXPECTED_OUTPUT_TOKENS = 130  # an extraction's typical answer (D102: 109-137 per unit)
+EXPECTED_OUTPUT_TOKENS = 130  # an extraction's typical answer (109-137 per unit)
 
 
 def estimate_extraction(items: list[Artifact], graph: str | None = None) -> dict[str, Any]:
-    """What extracting `items` would cost, before anything is spent (a backfill's dry run,
-    D114): how many need the model, and the worst case (every output token the call may use)
+    """What extracting `items` would cost, before anything is spent (a backfill's dry run): how
+    many need the model, and the worst case (every output token the call may use)
     and the expected cost (a typical answer), from each one's real extraction unit."""
     graph = demo_graph(graph)
     model = get_settings().yaan_extract_model
@@ -423,7 +423,7 @@ def estimate_extraction(items: list[Artifact], graph: str | None = None) -> dict
     }
 
 
-DERIVE_EVERY_S = 300  # the derived layer is at most this stale after a live write (D112)
+DERIVE_EVERY_S = 300  # the derived layer is at most this stale after a live write
 ALGORITHMS_EVERY_S = 3600  # org mode's collaboration graph: who works with whom moves slowly
 JOBS = ("derive", "algorithms")
 
@@ -439,7 +439,7 @@ def mark_due(graph: str, now_ms: int | None = None) -> None:
 def algorithms_if_due(
     graph: str | None = None, every_s: float = ALGORITHMS_EVERY_S, force: bool = False
 ):
-    """Org mode's graph algorithms (F4, D127), which the live path never ran, so the README's
+    """Org mode's graph algorithms, which the live path never ran, so the README's
     PageRank, communities and teams worked only in the demo: WORKS_ON from people.yaml's teams,
     COLLAB from real conversations in what everyone may read, PageRank, label-propagation
     communities and betweenness, then the full Sentinel (outside-group alerts, team impact).
@@ -478,7 +478,7 @@ def derive_if_due(graph: str | None = None, every_s: float = DERIVE_EVERY_S, for
     """Rebuild the derived layer (S9) and run the full Sentinel (key-person and bus-factor
     alerts, withdrawals) when a live write made it due and the last run is `every_s` old.
     Called after every connector round and after the API's live writes, so per-message cost
-    no longer grows with the whole graph (D112). Returns what ran, or None."""
+    no longer grows with the whole graph. Returns what ran, or None."""
     from app.ingest import derive
 
     graph = demo_graph(graph)
@@ -505,13 +505,13 @@ CONTEXT_WINDOW_MS = 7 * 86_400_000  # within the week before it
 
 
 def conversation(a: Artifact, graph: str, earlier: list[Artifact] | None = None) -> list[Artifact]:
-    """The messages before `a` in its conversation, oldest first (D102). The batch extraction
+    """The messages before `a` in its conversation, oldest first. The batch extraction
     reads whole conversations, so "the PR" and "that bug" resolve to what was said earlier; a
     live message read alone could not, and org mode, which runs only the live path, extracted
     less than the evaluated batch did. A thread reply's conversation is its thread: the root,
     however old, then the replies before it ("fixed it" means nothing without the root); a
-    top-level message's is the channel's top-level messages (D126). `earlier`: a live batch's
-    items before `a`, not yet in the graph (D112)."""
+    top-level message's is the channel's top-level messages. `earlier`: a live batch's
+    items before `a`, not yet in the graph."""
     if a.kind != "message" or not a.channel_id or a.ts_ms is None:
         return []
     thread = a.meta.get("thread_id")
@@ -585,7 +585,7 @@ def live_units(
 
 
 def upgrade(graph: str) -> int:
-    """A graph whose derived layer predates D101 has no `:Event` nodes: load the events its
+    """A graph from an early version has no `:Event` nodes: load the events its
     claims came from (HERB's extraction in the demo, the old live log in org mode), rewrite
     its derived layer once, and fold every product. Returns how many events were loaded."""
     if not db.run("legacy_derived", {}, graph=graph).rows[0]["n"]:
@@ -615,7 +615,7 @@ def _base(graph: str) -> tuple[list[dict[str, Any]], dict[str, list[Artifact]]]:
 def _base_events_and_artifacts() -> tuple[list[dict[str, Any]], dict[str, list[Artifact]]]:
     """Every product's extracted events and normalized artifacts, as `yaan ingest` folds them.
     Read once per version of the files: a batch re-extraction while the API runs is picked up
-    on the next live message instead of folding over stale events (D098)."""
+    on the next live message instead of folding over stale events."""
     have = sorted(p.name for p in extract.out_dir("x").parent.glob("*") if p.name[0] != "_")
     files = [extract.out_dir(p) / "events.jsonl" for p in have]
     files += [normalized_dir(p) / "artifacts.jsonl" for p in have]
@@ -642,14 +642,14 @@ def versions(graph: str, ids: list[str]) -> dict[str, int | None]:
 
 
 def mark_versions(found: dict[str, int], graph: str) -> None:
-    """These items are in, whole, at these versions of their source (D150)."""
+    """These items are in, whole, at these versions of their source."""
     rows = [{"id": i, "version": v} for i, v in found.items()]
     if rows:
         db.run("mark_versions", {"rows": rows}, graph=graph, readonly=False)
 
 
 def present_ids(graph: str, ids: list[str]) -> set[str]:
-    """Which of `ids` are artifacts in `graph`: the graph says, not a log file (D101)."""
+    """Which of `ids` are artifacts in `graph`: the graph says, not a log file."""
     return set(versions(graph, ids))
 
 

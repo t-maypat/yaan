@@ -1,4 +1,4 @@
-"""Re-validate a stored eval run offline (D099): what would today's citation validator drop?
+"""Re-validate a stored eval run offline: what would today's citation validator drop?
 
 Each answer in eval/runs/<run>/answers.jsonl keeps its tool trace. The tools are deterministic
 reads of the graph, so replaying the trace rebuilds exactly what the validator saw (the

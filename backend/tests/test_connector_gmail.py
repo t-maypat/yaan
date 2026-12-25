@@ -1,6 +1,7 @@
-"""The Gmail connector (D090, experimental) against httpx's mock transport: no network, no
+"""The Gmail connector (experimental) against httpx's mock transport: no network, no
 token. Field names follow Google's Discovery document for Gmail v1 (Message, MessagePart,
-MessagePartHeader, ListMessagesResponse); the vendor pages give no full response example."""
+MessagePartHeader, ListMessagesResponse); the vendor pages give no full response example.
+"""
 
 import base64
 import email

@@ -1,4 +1,4 @@
-// list_dead_letters.cypher — the items connectors couldn't ingest, newest failure first, for status, retry and Graph health (H1, D107)
+// list_dead_letters.cypher — the items connectors couldn't ingest, newest failure first, for status, retry and Graph health
 MATCH (d:DeadLetter)
 WHERE $id IS NULL OR d.id = $id
 RETURN d.id AS id, d.source AS source, d.artifact_id AS artifact_id, d.updated_ms AS updated_ms,

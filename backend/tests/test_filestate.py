@@ -1,5 +1,6 @@
-"""Shared JSON state files (D123): cached reads follow the file, updates are locked and skip
-writing when nothing changed, and a failed update writes nothing."""
+"""Shared JSON state files: cached reads follow the file, updates are locked and skip
+writing when nothing changed, and a failed update writes nothing.
+"""
 
 import pytest
 

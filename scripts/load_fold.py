@@ -1,8 +1,8 @@
-"""Load test for the fold (Phase 21.1, F3): how long folding one product takes as its history
+"""Load test for the fold: how long folding one product takes as its history
 grows, on a throwaway graph of synthetic events. No LLM, no HERB data: events are written
 straight to the graph, the way the live path stores them after extraction.
 
-Sizing (the review's gate): HERB yields about 6 decision events and 2.5 issues per 100
+Sizing: HERB yields about 6 decision events and 2.5 issues per 100
 messages, so a year of 2.5M messages is about 62k issues and 146k events. The worst single
 product in that year is assumed to hold a quarter of them: ~15.5k issues.
 
@@ -76,7 +76,7 @@ def event(i, k, kind, issue, ts, quote, channel) -> dict:
 
 
 def in_memory(sizes: list[int], exact: bool, channels: int) -> None:
-    """resolve + rebuild with no graph: the review's benchmark, for comparison."""
+    """resolve + rebuild with no graph, for comparison."""
     ctx = fold.Context(roles={SPEAKER: "member"}, customers=set(), active={}, prs={})
     for n in sizes:
         found = history(n, exact, channels)

@@ -1,6 +1,7 @@
-"""The Linear connector (D090, experimental) against httpx's mock transport: no network, no key.
+"""The Linear connector (experimental) against httpx's mock transport: no network, no key.
 Field names follow Linear's published GraphQL schema; the vendor docs give no full response
-example, so the payload is built from the documented fields."""
+example, so the payload is built from the documented fields.
+"""
 
 import json
 
@@ -112,7 +113,7 @@ def test_an_issue_becomes_messages_with_deterministic_events(conn):
 
 
 def test_an_issues_moves_come_from_its_history(conn, monkeypatch):
-    """D148: settled, reopened and settled again, each at its time and by whoever made it. An
+    """Settled, reopened and settled again, each at its time and by whoever made it. An
     automation has no name in Linear: the assignee stands for it."""
     types = {"Todo": "unstarted", "In Progress": "started", "Done": "completed"}
     types |= {"Canceled": "canceled"}
@@ -158,7 +159,7 @@ def test_an_issues_moves_come_from_its_history(conn, monkeypatch):
 
 
 def test_the_daily_check_and_an_issue_created_as_done(conn, monkeypatch):
-    """D154: no move says it is done: its state does."""
+    """No move says it is done: its state does."""
     [s] = conn.states(0)
     assert (s.ref, s.state) == ("linear:ENG-12", "done")
     empty = {"issue": {"history": {"nodes": []}}}

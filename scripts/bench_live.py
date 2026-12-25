@@ -1,4 +1,4 @@
-"""Load harness for the live path (H3, D112): how long each stage of one live message takes, on a
+"""Load harness for the live path: how long each stage of one live message takes, on a
 throwaway copy of a graph. No LLM: every message carries deterministic events (the way a Jira
 status change does), labeled synthetic (rule 5), in a bug channel of one product.
 

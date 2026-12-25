@@ -1,4 +1,4 @@
-"""Google Meet connector (D090; checked against the live API, D145): transcripts in,
+"""Google Meet connector (checked against the live API): transcripts in,
 nothing out. Meet REST API v2, polling.
 
 In: each ended conference of one meeting space that has a finished transcript becomes a
@@ -7,7 +7,7 @@ participants mapped to people. A speaker's key in `gmeet.people` is the signed-i
 resource name ("users/123") or, for a guest, the display name they joined with.
 Out: nothing. The Meet API has no call that posts into a meeting or its chat, so `post`
 returns None for every action and the next connector may take it.
-A transcript can be searched, quoted and asked about; decisions aren't read from it (D152). Only
+A transcript can be searched, quoted and asked about; decisions aren't read from it. Only
 the people who were there may read it: those who spoke, and the signed-in ones who didn't.
 
 AUTH, NOT BUILT: Meet needs OAuth 2.0. This scaffold takes an access token you already hold in

@@ -1,6 +1,7 @@
-"""The Google Meet connector (D090, experimental) against httpx's mock transport: no network, no
+"""The Google Meet connector (experimental) against httpx's mock transport: no network, no
 token. Field names follow Google's Discovery document for Meet v2 (ConferenceRecord, Transcript,
-TranscriptEntry, Participant); the vendor reference gives no full response example."""
+TranscriptEntry, Participant); the vendor reference gives no full response example.
+"""
 
 import httpx
 import pytest
@@ -87,12 +88,12 @@ def test_an_ended_conference_with_a_transcript_becomes_a_meeting(conn):
     assert a.ts_ms == to_ms("2027-03-14T15:00:00Z")
     assert item.updated_ms == to_ms("2027-03-14T15:29:00Z")
     assert conn.seen["filters"][0] == 'space.name = "spaces/SPACE"'
-    conn.fetch(to_ms("2027-03-14T00:00:00Z"))  # a transcript may be ready days later (D152)
+    conn.fetch(to_ms("2027-03-14T00:00:00Z"))  # a transcript may be ready days later
     assert conn.seen["filters"][1].endswith('AND start_time>="2027-03-11T00:00:00Z"')
 
 
 def test_who_listened_may_read_it_too_and_names_find_listed_people(conn, monkeypatch):
-    """D152: the transcript is for whoever was there. A speaker with no mapped account is the one
+    """The transcript is for whoever was there. A speaker with no mapped account is the one
     person people.yaml lists under that name; two of them, and it is neither."""
     listener = {"name": f"{REC}/participants/p9"}
     listener["signedinUser"] = {"user": "users/9", "displayName": "ken  ito"}

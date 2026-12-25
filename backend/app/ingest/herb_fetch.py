@@ -1,9 +1,8 @@
-"""Download HERB into data/herb at a pinned revision. Built in Phase 2.1.
+"""Download HERB into data/herb at a pinned revision.
 
 HERB (Salesforce AI Research; synthetic; CC BY-NC 4.0) is public and ungated on the Hugging
 Face Hub. The files sit at the repo root: metadata/*.json and products/<Product>.json (30).
 The revision is pinned so every rebuild and every eval run sees the same bytes.
-Spec: docs/CONTEXT.md §6; verified layout: docs/herb_format.md.
 """
 
 from pathlib import Path

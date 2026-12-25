@@ -1,4 +1,4 @@
-// outside_decisions_for.cypher — outside_decisions for the decision chains a fold just changed (the live path, D112): a dismissal decided outside the area's working group, found from the topic index
+// outside_decisions_for.cypher — outside_decisions for the decision chains a fold just changed (the live path): a dismissal decided outside the area's working group, found from the topic index
 UNWIND $topics AS t
 MATCH (d:Decision {topic: t, status: 'active', origin: 'extracted', value: 'dismissed'})-[:AFFECTS]->(i:Issue)-[:IN_AREA]->(a:Area)
 MATCH (d)-[:DECIDED_BY]->(p:Person)-[:IN_COMMUNITY]->(pc:Community)

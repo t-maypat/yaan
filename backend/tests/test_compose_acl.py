@@ -1,4 +1,4 @@
-"""The Redis ACL users in docker-compose.yml grant exactly what D018 says, nothing more.
+"""The Redis ACL users in docker-compose.yml grant exactly this, nothing more.
 
 A static check: any new permission must be added here on purpose. The live behavior (what the
 server refuses) is covered by the contract tests (A12).

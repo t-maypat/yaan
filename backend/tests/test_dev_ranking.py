@@ -1,4 +1,4 @@
-"""Dev-product ranking (D017) and the artifact reader it relies on.
+"""Dev-product ranking and the artifact reader it relies on.
 
 Fixtures are invented here, in HERB's verified shape; no HERB content is copied.
 """
