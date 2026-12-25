@@ -20,8 +20,8 @@ jobs:
     name: lint + tests without a database
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
         with:
           version: "0.11.16"
       - run: uv sync --project backend --frozen
@@ -34,8 +34,8 @@ jobs:
     name: full suite on FalkorDB
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
         with:
           version: "0.11.16"
       - run: uv sync --project backend --frozen
@@ -47,7 +47,7 @@ jobs:
           done
       - run: docker compose up -d --wait falkordb
       - name: Embedding model cache (the `model` tests download it once)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: data/models
           key: embed-${{ hashFiles('backend/app/config.py') }}
@@ -59,8 +59,8 @@ jobs:
     name: web UI type check and build
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: npm
