@@ -759,8 +759,27 @@ def cmd_connectors(args: argparse.Namespace) -> int:
         if args.action == "retry":
             print(json.dumps(runner.retry(graph, args.id), indent=1))
             return 0
+        if args.action == "check":  # does the graph say what the tools say (D154)?
+            from app.connectors import truth
+
+            out = truth.check(connectors, graph, days=args.days)
+            if not out["sources"]:
+                raise base.ConnectorError(
+                    "nothing to compare with: no Jira, Linear, GitHub or GitLab is configured"
+                )
+            print(json.dumps(out, indent=1))
+            wrong = truth.warning(out)
+            if wrong:
+                print(
+                    f"{wrong.partition(': `')[0]}. `yaan connectors dead` may say why; "
+                    f"`yaan connectors backfill --days {args.days:g} --again --yes` reads them "
+                    "again",
+                    file=sys.stderr,
+                )
+            failed = any(s.get("error") for s in out["sources"].values())
+            return 1 if wrong or failed else 0
         if args.action == "backfill":  # a dry run unless --yes (D114)
-            out = runner.backfill(runner.configured(graph), graph, args.days, spend=args.yes)
+            out = runner.backfill(connectors, graph, args.days, spend=args.yes, again=args.again)
             print(json.dumps(out, indent=1, default=str))
             if not args.yes:
                 print(
@@ -1083,16 +1102,20 @@ OPTIONS: dict[str, list[tuple[str, dict]]] = {
                     "health",
                     "backfill",
                     "reconcile",
+                    "check",
                 ),
                 "help": "what to do (dead: items that couldn't go in; retry: replay them; "
                 "health: is the connector loop running; backfill: reach --days back, a dry "
                 "run with its cost unless --yes; reconcile: compare the last --days of Slack "
-                "with the graph: missed replies and edits in, deletions forgotten)",
+                "with the graph: missed replies and edits in, deletions forgotten; check: do "
+                "the tickets and pull requests changed in the last --days stand here as they do "
+                "in Jira, Linear, GitHub and GitLab; exit 1 if not)",
             },
         ),
         ("--id", {"help": "dead / retry: one dead letter's id (default: all)"}),
         ("--days", {"type": float, "default": 30, "help": "backfill: how far back"}),
         ("--yes", {"action": "store_true", "help": "backfill: ingest it (spends on the model)"}),
+        ("--again", {"action": "store_true", "help": "backfill: also items already in"}),
         ("--act", {"choices": ("setup", "regression"), "default": "setup", "help": "seed act"}),
         ("--graph", {"help": "default: YAAN_DEMO_GRAPH, or YAAN_ORG_GRAPH in org mode"}),
         ("--every", {"type": float, "default": 30, "help": "run: seconds between polls"}),

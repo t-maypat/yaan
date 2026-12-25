@@ -48,6 +48,10 @@ jira:
   visibility: everyone              # `synced`: who may browse every project (needs Administer
                                     # Projects; read hourly)
   # projects: [KAN, OPS]            # several projects (else JIRA_PROJECT in .env)
+  # issue_types: [Bug, Incident]    # which tickets are issues (all of them otherwise)
+  # How a ticket names a customer, in its title or description: a regular expression, its first
+  # group if it has one. "Which customers have the most open bugs?" is counted over these names.
+  # customer_pattern: 'Customer: ([^\n]+)'
   people: {}
 
 notion:

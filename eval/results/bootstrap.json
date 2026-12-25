@@ -38,6 +38,18 @@
      64.4,
      81.7
     ]
+   },
+   "baseline-meta": {
+    "avg": 24.1,
+    "avg_95": [
+     16.3,
+     31.9
+    ],
+    "unanswerable": 68.3,
+    "unanswerable_95": [
+     59.6,
+     76.9
+    ]
    }
   },
   "paired_vs_yaan": {
@@ -53,6 +65,13 @@
     "avg_diff_95": [
      62.0,
      74.9
+    ]
+   },
+   "baseline-meta": {
+    "avg_diff": 59.1,
+    "avg_diff_95": [
+     50.1,
+     68.2
     ]
    }
   }
@@ -96,6 +115,18 @@
      74.3,
      85.2
     ]
+   },
+   "baseline-meta": {
+    "avg": 17.6,
+    "avg_95": [
+     13.3,
+     22.3
+    ],
+    "unanswerable": 71.9,
+    "unanswerable_95": [
+     65.7,
+     77.6
+    ]
    }
   },
   "paired_vs_yaan": {
@@ -111,6 +142,13 @@
     "avg_diff_95": [
      48.0,
      59.9
+    ]
+   },
+   "baseline-meta": {
+    "avg_diff": 46.0,
+    "avg_diff_95": [
+     40.0,
+     52.0
     ]
    }
   }

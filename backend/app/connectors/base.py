@@ -21,23 +21,27 @@ its people.yaml entry, or to a person registered on first sight, never to a stan
 
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any, Protocol
 
 import yaml
 
-from app import org
+from app import obs, org
 from app.config import REPO_ROOT
 from app.ingest.normalize import Artifact
 
 CONFIG = REPO_ROOT / "connectors.yaml"
 LABEL = "[synthetic demo"  # every sandbox item starts with this (rule 5)
 PERSONA = re.compile(r"\[synthetic demo[^\]]*\((eid_[0-9a-f]{8})\)\]")
+CUSTOMER = re.compile(r"\bCUST-\d{4}\b")  # how HERB, and so the demo, names a customer
 
 
 class ConnectorError(RuntimeError):
     """A connector can't run: missing token or map, or the source refused a call."""
+
+    status: int | None = None  # the HTTP status it refused with, when it answered
 
 
 class RateLimited(ConnectorError):
@@ -65,7 +69,44 @@ def http_error(tool: str, method: str, path: str, r: Any, detail: str | None = N
             wait = max(1.0, float(r.headers["x-ratelimit-reset"]) - time.time())
         elif r.status_code == 429:
             wait = 60.0
-    return RateLimited(message, wait) if wait is not None else ConnectorError(message)
+    error = RateLimited(message, wait) if wait is not None else ConnectorError(message)
+    error.status = r.status_code
+    return error
+
+
+def not_now(e: ConnectorError) -> bool:
+    """The tool may answer later (a rate limit, an outage of its own), so the read as a whole
+    waits. Any other refusal of a detail (no permission, a version without it) won't change:
+    the read goes on without it (D148)."""
+    later = isinstance(e, RateLimited) or e.status == 429 or (e.status or 0) >= 500
+    return later or "RATELIMITED" in str(e)  # how Linear says it, with a 400
+
+
+# A recording's transcript is ready minutes or hours after it, in any order: the meeting tools
+# look this far behind the cursor, and what is already in is skipped by its version (D152)
+LATE_MS = 3 * 86_400_000
+
+
+class Kept:
+    """What a read fetched for each item, by the item's version (D148). An unchanged item is not
+    asked about again, and a read stopped halfway (a rate limit) goes on from there: starting
+    over, a big first read would hit the same limit every time and never finish."""
+
+    def __init__(self) -> None:
+        self._have: dict[str, tuple[Any, Any]] = {}
+        self._now: dict[str, tuple[Any, Any]] = {}
+
+    def get(self, key: str, version: Any, fetch: Callable[[], Any]) -> Any:
+        hit = self._have.get(key)
+        if hit is None or hit[0] != version:
+            hit = self._have[key] = (version, fetch())
+            obs.progress(f"fetching: {len(self._now) + 1} so far")
+        self._now[key] = hit
+        return hit[1]
+
+    def done(self) -> None:
+        """A whole read succeeded: only what it returned is worth keeping."""
+        self._have, self._now = self._now, {}
 
 
 @dataclass
@@ -112,6 +153,27 @@ class Maps:
         if channel and (p := org.channel_products(self.sources).get(channel)):
             return p
         return str(self.source(source).get("product") or self.product)
+
+    def customers(self, source: str, text: str) -> list[str]:
+        """The customers a ticket names, in its title or description: what connectors.yaml's
+        `customer_pattern` finds (its first group when it has one), else HERB's CUST-dddd in
+        the demo and none in org mode (D128, D149)."""
+        given = self.source(source).get("customer_pattern")
+        pattern = re.compile(str(given)) if given else CUSTOMER if is_demo() else None
+        if pattern is None:
+            return []
+        found = (m[1] if pattern.groups else m[0] for m in pattern.finditer(text))
+        return list(dict.fromkeys(name for c in found if (name := (c or "").strip(" \t.,;:"))))
+
+    def speaker(self, source: str, account: str | None, shown: str, text: str = "") -> str:
+        """Who spoke, where the tool gives a name and no email (Meet, Zoom, D152): the person
+        the account is mapped to, else in org mode the one people.yaml lists under that name.
+        Anyone else is registered under the name they joined with."""
+        mapped = account in (self.source(source).get("people") or {})
+        if org.active() and not mapped and (source, account) not in org.accounts():
+            if eid := org.listed_name(shown):
+                return eid
+        return self.person(source, account, text, name=shown)
 
     def person(
         self,
@@ -211,6 +273,7 @@ def structured_event(
         "speaker": speaker,
         "start": max(start, 0),
         "end": max(start, 0) + len(quote),
+        "ticket": fields.get("ticket"),  # "jira:OPS-101": the issue is this ticket (D148)
     }
 
 

@@ -10,7 +10,9 @@ that record the verdict as a decision (sentinel/approve.respond), as the Inbox d
 Who may read what (H1, D109): in org mode each round also reads which mapped channels are
 private and who is in them, so Yaan shows a private channel only to its members. An answer
 posted in a channel uses only what everyone there may read; a direct message to the bot gets
-an answer from everything the asker may read.
+an answer from everything the asker may read. A guest, or someone from another company (Slack
+Connect), is not staff (D147): in a channel they can read, an answer uses only that channel's own
+messages, and the bot doesn't answer their direct messages.
 
 Threads, edits and deletions (F1, F7, D126). `conversations.history` returns only top-level
 messages created since the cursor, so the poll alone never saw a thread reply, a later edit or
@@ -126,6 +128,8 @@ class SlackConnector:
         self._names: dict[str, str | None] = {}  # org mode: Slack user id -> display name
         self._emails: dict[str, str | None] = {}  # and the email on its profile (D130)
         self._bots: set[str] = set()  # accounts users.info says are bots
+        self._own: tuple[int, set[str], set[str]] | None = None  # when read, staff, bots (D147)
+        self._outside: dict[str, tuple[int, bool]] = {}  # channel -> when read, has outsiders
 
     # --- reading ---------------------------------------------------------------------------
     def channel_ids(self) -> dict[str, str]:
@@ -233,13 +237,73 @@ class SlackConnector:
 
     def members(self, cid: str) -> list[str]:
         """The people in a Slack channel (bots left out), as person ids."""
-        out, cursor = [], None
+        return [self.who(u) for u in self.member_ids(cid) if not self.is_bot(u)]
+
+    def member_ids(self, cid: str) -> list[str]:
+        """The Slack accounts in a channel."""
+        out: list[str] = []
+        cursor = None
         while True:
             r = self._call("conversations_members", channel=cid, limit=200, cursor=cursor)
-            out += [self.who(u) for u in r["members"] if not self.is_bot(u)]
+            out += r["members"]
             cursor = (r.get("response_metadata") or {}).get("next_cursor")
             if not cursor:
                 return out
+
+    def workspace(self) -> tuple[set[str], set[str]]:
+        """(the company's own people, bots) in Slack, read whole at most every ACCESS_EVERY_MS.
+        Neither set holds a guest or someone another company brought through Slack Connect."""
+        now = now_ms()
+        if self._own is None or now - self._own[0] >= ACCESS_EVERY_MS:
+            team, cursor = self._call("auth_test").get("team_id"), None
+            staff: set[str] = set()
+            bots: set[str] = set()
+            while True:
+                r = self._call("users_list", limit=1000, cursor=cursor)
+                for u in r["members"]:
+                    if u.get("is_bot") or u["id"] == "USLACKBOT":
+                        bots.add(u["id"])
+                    elif not (
+                        u.get("deleted")
+                        or u.get("is_restricted")
+                        or u.get("is_ultra_restricted")
+                        or u.get("is_stranger")
+                        or u.get("team_id", team) != team
+                    ):
+                        staff.add(u["id"])
+                cursor = (r.get("response_metadata") or {}).get("next_cursor")
+                if not cursor:
+                    break
+            self._own = (now, staff, bots)
+        return self._own[1], self._own[2]
+
+    def outsider(self, user: str | None) -> bool:
+        """Is this Slack account anyone but the company's own people? The demo's sandbox has
+        nobody to keep out."""
+        return not base.is_demo() and user not in self.workspace()[0]
+
+    def outsiders(self, cid: str) -> bool:
+        """Can anyone outside the company read this channel? Yes when Slack won't say."""
+        if base.is_demo():
+            return False
+        now = now_ms()
+        known = self._outside.get(cid)
+        if known and now - known[0] < ACCESS_EVERY_MS:
+            return known[1]
+        try:
+            staff, bots = self.workspace()
+            info = self._call("conversations_info", channel=cid)["channel"]
+            found = bool(info.get("is_ext_shared") or info.get("is_pending_ext_shared"))
+            found = found or any(u not in staff and u not in bots for u in self.member_ids(cid))
+        except ConnectorError:
+            return True  # not kept: the next question asks Slack again
+        self._outside[cid] = (now, found)
+        return found
+
+    def forget_access(self) -> None:
+        """Slack said a membership or a channel changed: read who is where again."""
+        self._channels = self._own = None
+        self._outside.clear()
 
     def is_bot(self, user: str) -> bool:
         self.user_name(user)  # one users.info call per account, which also says "bot"
@@ -549,6 +613,11 @@ IN_A_DM = (
     "\n_Not everyone in this channel can see those sources, so this answer leaves them out. "
     "Send me the question as a direct message for an answer from everything you can see._"
 )
+OUTSIDERS = (
+    "\n_People from outside the company can read this channel, so this answer uses only what was "
+    "said in it._"
+)
+STAFF_ONLY = "I answer only this company's own members, not guests or people from other companies."
 
 
 def answer_text(out: dict[str, Any], permalink: Callable[[str], str | None]) -> str:
@@ -607,6 +676,7 @@ class SlackBot:
 
     def _access_changed(self, event: dict[str, Any]) -> None:
         access_changed(event)
+        self.connector.forget_access()  # a guest may have joined a channel (D147)
         self.on_message()  # the next round reads it
 
     def _permalink(self, artifact_id: str) -> str | None:
@@ -648,8 +718,10 @@ class SlackBot:
         try:
             # Posted in the channel, so it may use only what everyone there can read, not
             # what the asker alone may (D109); a DM to the bot answers from all of that.
-            channel = self.connector.yaan_channel(event.get("channel") or "")
-            scope = access.Access.audience(channel, self.graph)
+            cid = event.get("channel") or ""
+            channel = self.connector.yaan_channel(cid)
+            outside = self.connector.outsiders(cid) or self.connector.outsider(event.get("user"))
+            scope = access.Access.audience(channel, self.graph, outsiders=outside)
             product = self.connector.maps.product_of("slack", channel)
             out = loop.answer(
                 question,
@@ -666,7 +738,9 @@ class SlackBot:
             say(text=f"I couldn't answer: {type(e).__name__}: {e}", thread_ts=thread)
             return
         text = answer_text({**out, "hidden_sources": 0}, self._permalink)
-        if out.get("hidden_sources"):
+        if outside:
+            text += OUTSIDERS
+        elif out.get("hidden_sources"):
             text += IN_A_DM
         say(text=text, thread_ts=thread, unfurl_links=False)
 
@@ -681,6 +755,9 @@ class SlackBot:
             say(text=refusal)
             return
         try:
+            if self.connector.outsider(event.get("user")):
+                say(text=STAFF_ONLY)
+                return
             viewer = self.connector.who(event.get("user"))
             out = loop.answer(
                 question,

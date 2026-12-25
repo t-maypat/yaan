@@ -39,7 +39,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from app import __version__, audit, auth, db, mcp_server, obs
+from app import __version__, audit, auth, db, limits, mcp_server, obs
 from app.config import REPO_ROOT, get_settings
 from app.limits import RateLimiter, person_limits
 
@@ -81,6 +81,7 @@ ask_person_limiter, ask_person_daily_limiter = person_limits()
 # D081: guards for a public deployment, where an agent swarm can come from many IPs at once.
 ask_global_limiter = RateLimiter(_s.yaan_ask_global_per_minute)  # one key for everyone
 ask_slots = threading.BoundedSemaphore(_s.yaan_ask_concurrency)
+limits.share(ask_slots, ask_global_limiter)  # the /mcp endpoint's `ask` takes the same slots
 request_limiter = RateLimiter(_s.yaan_requests_per_ip_per_minute)
 person_request_limiter = RateLimiter(_s.yaan_requests_per_person_per_minute)
 # The routes that read or write the graph (D100). /ingest/artifact has its own secret; /health
@@ -240,6 +241,8 @@ def close_session(response: Response) -> dict:
 
 DEMO_PER_MINUTE = 6  # per IP: injections, resets, approvals and dismissals
 demo_limiter = RateLimiter(DEMO_PER_MINUTE)
+# a signed-in person working through their Inbox isn't a visitor resetting a public demo (D150)
+person_write_limiter = RateLimiter(60)
 demo_lock = threading.Lock()  # one demo write at a time: a fold rebuild must not interleave
 INJECT_DIR = REPO_ROOT / "exports" / "inject"
 
@@ -310,8 +313,10 @@ def demo_write(request: Request, work):
     from app.sentinel import approve, live
 
     # per person when signed in (a team behind one proxy shares an address, D111), else per IP
-    if not demo_limiter.allow(principal(request) or client_ip(request)):
-        raise HTTPException(429, f"at most {DEMO_PER_MINUTE} demo actions per minute")
+    who = principal(request)
+    limit = person_write_limiter if who else demo_limiter
+    if not limit.allow(who or client_ip(request)):
+        raise HTTPException(429, f"at most {limit.per_minute} actions per minute")
     try:
         target = live.demo_graph(graph())
         with demo_lock:
@@ -320,6 +325,9 @@ def demo_write(request: Request, work):
             return out
     except (live.LiveError, approve.AlertError) as e:
         raise HTTPException(409, str(e)) from e
+    except db.LockBusy as e:  # the worker is writing a big round: not an error, a wait
+        busy = f"the graph is being written to: try again in a moment ({e})"
+        raise HTTPException(503, busy, {"Retry-After": "10"}) from e
 
 
 MAX_MS = 4_102_444_800_000  # 2100-01-01: epoch ms beyond this is a unit mistake
@@ -529,7 +537,12 @@ def products() -> dict:
     data mode: in org mode the UI leaves out what belongs to the HERB demo (D097)."""
     from app import org
 
-    rows = db.run("list_products", {"limit": 100}, graph=graph()).rows
+    try:
+        rows = db.run("list_products", {"limit": 100}, graph=graph()).rows
+    except db.QueryError:  # before `yaan seed` or `yaan init` there is no graph: not an error,
+        if db.exists(graph()):  # but the page that says what to do next (D151)
+            raise
+        rows = []
     mode = "org" if org.active() else "demo"
     return {"products": rows, "mode": mode, "cypher": ["list_products.cypher"]}
 
@@ -564,7 +577,7 @@ def admin_overview(request: Request) -> dict:
     (D136), dead letters (without their items), sign-in tokens (without secrets), today's
     spend, and people met but not listed."""
     from app import llm, org
-    from app.connectors import runner
+    from app.connectors import runner, truth
 
     admin_only(request)
     g = graph()
@@ -575,11 +588,14 @@ def admin_overview(request: Request) -> dict:
         store = {"error": f"{type(e).__name__}: {e}"[:200]}
     return {
         "worker": runner.worker_health(g),
+        "check": truth.last(g),  # the graph against the tools themselves (D154)
         "storage": store,
         "dead_letters": runner.dead_letters(g),
         "tokens": auth.listing(),
         "spend": llm.spending(),
         "unlisted": org.unlisted(g) if org.active() else [],
+        # whose ids these are, for the page: tokens, spend and the audit log hold ids only
+        "names": {e: p["name"] for e, p in org.directory(g).items()} if org.active() else {},
     }
 
 
@@ -595,15 +611,17 @@ def admin_audit(
     return {"lines": audit.read(graph(), viewer=person, item=item, limit=limit)}
 
 
+RETRY_AT_ONCE = 50  # dead letters replayed per request; the page says how many are left
+
+
 @app.post("/admin/dead/retry")
 def admin_retry(body: DeadRetry, request: Request) -> dict:
     """Replay dead letters (all, or one) through the live path, as `yaan connectors retry`."""
     from app.connectors import runner
 
     admin_only(request)
-    try:
-        with db.writer_lock(graph()):
-            return runner.retry(graph(), body.id)
+    try:  # it takes the graph's lock itself; a batch a browser can wait for
+        return runner.retry(graph(), body.id, limit=RETRY_AT_ONCE)
     except db.LockBusy as e:
         raise HTTPException(503, f"the graph is busy: {e}", {"Retry-After": "10"}) from e
 
@@ -611,7 +629,10 @@ def admin_retry(body: DeadRetry, request: Request) -> dict:
 @app.post("/admin/tokens/revoke")
 def admin_revoke(body: TokenRevoke, request: Request) -> dict:
     admin_only(request)
-    return {"revoked": auth.revoke_id(body.id)}
+    try:
+        return {"revoked": auth.revoke_id(body.id)}
+    except auth.AuthError as e:  # already revoked, or an id too short to name one token
+        raise HTTPException(404, str(e)) from e
 
 
 class AlertResponse(BaseModel):
@@ -824,6 +845,8 @@ METRIC_HELP = {
     "yaan_worker_fold_seconds_max": ("gauge", "the slowest fold in the worker's last round"),
     "yaan_dead_letters": ("gauge", "items a connector couldn't ingest (listing caps at 200)"),
     "yaan_connector_backoff": ("gauge", "1 while a tool is backed off after failing, by source"),
+    "yaan_truth_compared": ("gauge", "tickets and pull requests in the last check, by source"),
+    "yaan_truth_mismatches": ("gauge", "of those, missing here or in another state, by source"),
 }
 
 
@@ -833,7 +856,7 @@ def metrics(request: Request) -> Response:
     today's spend, and the connector worker's counters from its heartbeat. For admins, or a
     scraper sending YAAN_METRICS_TOKEN as a bearer token (not a person's token)."""
     from app import llm
-    from app.connectors import runner
+    from app.connectors import runner, truth
 
     s = get_settings()
     scheme, _, sent = (request.headers.get("authorization") or "").partition(" ")
@@ -880,6 +903,11 @@ def metrics(request: Request) -> Response:
         for name in ("rounds_total", "round_seconds", "fold_seconds_max"):
             if name in counted:
                 out.append((f"yaan_worker_{name}", {}, counted[name]))
+    for source, s in sorted((truth.last(g).get("sources") or {}).items()):
+        if not s.get("error"):
+            wrong = s["missing"] + s["differ"]
+            out.append(("yaan_truth_compared", {"source": source}, s["compared"]))
+            out.append(("yaan_truth_mismatches", {"source": source}, wrong))
     now_ms = time.time() * 1000
     for source, mine in sorted(runner.load_state(g).items()):
         if isinstance(mine, dict) and "since_ms" in mine:
@@ -901,6 +929,8 @@ def health(response: Response) -> dict[str, str]:
     worker = beat["status"]
     if beat.get("why"):  # say why rounds wait (e.g. the spend cap pausing extraction, D124)
         worker = f"{worker}: {beat['why']}"[:200]
+    elif beat.get("working"):  # a long round, e.g. a tool's first read (D150)
+        worker = f"{worker}, working: {beat['working']}"[:200]
     elif beat.get("warning"):  # e.g. a slow fold (review F3, D128)
         worker = f"{worker}, warning: {beat['warning']}"[:200]
     try:

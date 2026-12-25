@@ -8,6 +8,8 @@ process. Several API replicas need a shared store (the review's Phase 3).
 import threading
 import time
 from collections import defaultdict, deque
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 
 class RateLimiter:
@@ -38,6 +40,39 @@ class RateLimiter:
                 return False
             hits.append(now)
             return True
+
+
+class Busy(RuntimeError):
+    """The API is answering as many questions as it may; the message says when to try again."""
+
+
+# The API's answer slots and its limit for everyone together (main.py). `/ask` checks them
+# itself; the MCP endpoint of the same process shares them (D153): it had only a person's own
+# limits, so a few agents asking at once could take every worker thread and the day's budget.
+_shared: tuple[threading.BoundedSemaphore, RateLimiter] | None = None
+
+
+def share(slots: threading.BoundedSemaphore, everyone: RateLimiter) -> None:
+    global _shared
+    _shared = (slots, everyone)
+
+
+@contextmanager
+def answering() -> Iterator[None]:
+    """Hold one of the API's answer slots, or Busy. A process that isn't the API (MCP over
+    stdio, the user's own) has none to share."""
+    if _shared is None:
+        yield
+        return
+    slots, everyone = _shared
+    if not slots.acquire(blocking=False):
+        raise Busy("Yaan is busy answering; try again shortly")
+    try:
+        if not everyone.allow("*"):
+            raise Busy("Yaan is answering many questions right now; try in a minute")
+        yield
+    finally:
+        slots.release()
 
 
 def person_limits() -> tuple[RateLimiter, RateLimiter]:

@@ -75,6 +75,7 @@ def test_a_derived_node_is_visible_iff_one_of_its_sources_is(company):
 def test_rankings_lose_their_counts_when_something_is_hidden():
     a = access.Access.__new__(access.Access)
     a._known = {"msg:1": True, "msg:2": False}
+    a._partly = set()
     a.allowed = lambda ids: {i for i in ids if a._known.get(i)}
     out, hidden = a.redact(
         {
@@ -94,6 +95,7 @@ def test_a_row_that_names_a_hidden_item_under_any_key_goes():
     only five keys were checked, so a row about a hidden item kept its other fields."""
     a = access.Access.__new__(access.Access)
     a._known = {"msg:open": True, "msg:private": False, "iss:W:1": True}
+    a._partly = set()
     a.allowed = lambda ids: {i for i in ids if a._known.get(i)}
     out, hidden = a.redact(
         {

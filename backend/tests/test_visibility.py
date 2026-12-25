@@ -96,7 +96,16 @@ class FakeSlack:
         return {"channels": self.channels}
 
     def conversations_members(self, channel, **kw):
-        return {"members": self.member_lists[channel]}
+        return {"members": self.member_lists.get(channel, [])}
+
+    def conversations_info(self, channel):
+        return {"channel": {"id": channel}}
+
+    def auth_test(self):
+        return {"team_id": "T1"}
+
+    def users_list(self, **kw):  # all staff: outsiders have tests of their own (D147)
+        return {"members": [{"id": "U1", "team_id": "T1"}, {"id": "U2", "team_id": "T1"}]}
 
     def users_info(self, user):
         return {"user": {"real_name": f"User {user}", "is_bot": user.startswith("B")}}

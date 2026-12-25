@@ -32,6 +32,7 @@ SYSTEMS = (
     ("yaan", "20261017T1729Z_lore_dev", "20261018T1301Z_lore_test"),
     ("yaan-search", "20261017T1735Z_lore-search_dev", "20261018T1321Z_lore-search_test"),
     ("baseline", "20261017T1744Z_baseline_dev", "20261018T1315Z_baseline_test"),
+    ("baseline-meta", "20261019T1159Z_baseline-meta_dev", "20261019T1206Z_baseline-meta_test"),
 )
 
 

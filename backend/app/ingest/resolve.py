@@ -13,6 +13,17 @@ reopened) is matched to one in this order, and each step is logged:
    other event stays unresolved (logged, not guessed).
 Fuzzy steps compare `core` titles: generic words ("incorrect", "bug", "the") removed.
 
+Tickets (D148). A tracker (Jira, Linear) gives each ticket a key, and its events carry it
+(`ticket`, e.g. "jira:OPS-101"): that is the issue, whatever its title says. Two tickets may share
+a title, and a renamed ticket stays itself. A message that names a key ("OPS-101 is fixed") is
+about that ticket, before any comparison of titles. A bug reported in chat and then filed under
+the same title is one issue: the ticket joins it. So is a ticket and a later report in chat that
+gives its key or its title.
+
+`strict` (org mode, D148): when several issues fit a reference equally well ("the login bug", with
+four tickets about login), none is chosen. HERB's titles are unique and quoted, so there the best
+guess was right; in a team's own chat it closed whichever title was shortest.
+
 PR references ("PR#12", "PR# 10", a pull url) resolve to the product's own PR ids.
 Spec: docs/CONTEXT.md §9.3 (S7); PLAN.md R1-5.
 """
@@ -35,6 +46,7 @@ ASSIGNEE_FLOOR = 50  # only among the speaker's own assigned issues in the same 
 _PR_URL = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)", re.IGNORECASE)
 _PR_NUM = re.compile(r"(?:PR|pull request)\s*#?\s*(\d+)", re.IGNORECASE)
 _FILLER = re.compile(r"^(the|a|an)\s+|\s+(bug|issue|problem)$")
+TICKET_KEY = re.compile(r"\b[A-Z][A-Z0-9_]+-\d+\b")  # OPS-101, as Jira and Linear write them
 
 
 # Both are pure, and the fold compares every event's title with every known issue's: cached,
@@ -69,6 +81,13 @@ def issue_id(product: str, title: str) -> str:
     return f"iss:{product}:{digest}"
 
 
+def issue_of(e: dict[str, Any]) -> str:
+    """The id of the issue an event makes: its ticket's, else its title's."""
+    if e.get("ticket"):
+        return f"iss:{e['product']}:{e['ticket'].replace(':', '-')}"
+    return issue_id(e["product"], e["issue"])
+
+
 @dataclass
 class Issue:
     id: str
@@ -79,6 +98,7 @@ class Issue:
     description: str = ""  # the report's quote: later messages may reuse its wording
     assignee: str | None = None  # who the report asked to take it
     aliases: set[str] = field(default_factory=set)
+    ticket: str | None = None  # the tracker's own name for it, "jira:OPS-101" (D148)
 
 
 @dataclass
@@ -103,29 +123,40 @@ class Prior:
     gone: list[dict[str, Any]] = field(default_factory=list)
 
 
-VERSION = f"r2:{FUZZY}:{PARTIAL}:{ASSIGNEE_FLOOR}"  # results stored by another version are redone
-CREATES = ("reported", "first_seen_resolved")  # the hows of an event that makes its issue
+VERSION = f"r3:{FUZZY}:{PARTIAL}:{ASSIGNEE_FLOOR}"  # results stored by another version are redone
+# the hows of an event that makes its issue
+CREATES = ("reported", "first_seen_resolved", "first_seen_ticket")
+CERTAIN = (*CREATES, "ticket", "key", "exact")  # hows that compared no wording; the rest guess
+AMBIGUOUS = "ambiguous"  # several issues fit equally well, and `strict` doesn't choose
 UNMATCHED = "unmatched:"  # an unresolved issue event is stored as unmatched:<why>
 TOUCH_LIMIT = 256  # past this many changed issues, matching afresh is cheaper than checking
+
+
+def when(e: dict[str, Any]) -> tuple:
+    """Events in time order; at one moment, a ticket is filed before anything happens to it (a
+    tracker dates an issue created as done, or imported, at a single instant)."""
+    filed = bool(e.get("ticket")) and e["type"] == "issue_reported"
+    return (e["ts_ms"] or 0, not filed, e["artifact_id"])
 
 
 def order(e: dict[str, Any]) -> tuple:
     """The order events are resolved in. The id breaks the last ties, so the result never
     depends on the order the graph returned them."""
-    return (e["ts_ms"] or 0, e["artifact_id"], e["type"], e.get("id") or "")
+    return (*when(e), e["type"], e.get("id") or "")
 
 
 def made(e: dict[str, Any]) -> Issue:
     """The issue an event makes when it is the first to name it."""
     reported = e["type"] == "issue_reported"
     return Issue(
-        issue_id(e["product"], e["issue"]),
+        issue_of(e),
         e["product"],
         e["issue"].strip(" '\""),
         e["channel"],
         e["ts_ms"] or 0,
         e["quote"] if reported else "",
         (e.get("person") or None) if reported else None,
+        ticket=e.get("ticket"),
     )
 
 
@@ -136,7 +167,9 @@ class Known:
     def __init__(self) -> None:
         self.issues: list[Issue] = []
         self.cores: list[str] = []
-        self.by_norm: dict[str, Issue] = {}
+        self.by_norm: dict[str, Issue] = {}  # the latest one: tickets may share a title
+        self.tickets: dict[str, Issue] = {}  # "jira:OPS-101" -> its issue
+        self.keys: dict[str, Issue] = {}  # "OPS-101" -> the same
         self.channel: dict[str, tuple[list[Issue], list[str]]] = defaultdict(lambda: ([], []))
         self.words: dict[tuple[str, str], list[Issue]] = defaultdict(list)  # description words
         self.assigned: dict[tuple[str, str], list[Issue]] = defaultdict(list)
@@ -145,7 +178,9 @@ class Known:
         c = core(issue.title)
         self.issues.append(issue)
         self.cores.append(c)
-        self.by_norm.setdefault(norm_title(issue.title), issue)
+        self.by_norm[norm_title(issue.title)] = issue
+        if issue.ticket:
+            self.bind(issue.ticket, issue)
         mine, cores = self.channel[issue.channel]
         mine.append(issue)
         cores.append(c)
@@ -154,16 +189,54 @@ class Known:
         if issue.assignee:
             self.assigned[(issue.channel, issue.assignee)].append(issue)
 
+    def bind(self, ticket: str, issue: Issue) -> None:
+        issue.ticket = ticket
+        self.tickets[ticket] = self.keys[ticket.rpartition(":")[2]] = issue
+
+    def of_ticket(self, ticket: str, title: str) -> Issue | None:
+        """The issue a ticket already is: its own, or one reported under the same title that no
+        ticket has yet (it was filed after the report), which it joins."""
+        if (own := self.tickets.get(ticket)) is not None:
+            return own
+        same = self.by_norm.get(norm_title(title))
+        if same is not None and not same.ticket:
+            self.bind(ticket, same)
+            return same
+        return None
+
+    def named(self, title: str, quote: str | None = None) -> Issue | None:
+        """The ticket a reference gives the key of: in its title, else the only known one in its
+        quote ("OPS-101 and OPS-102 are fixed" is two references, and each title says which)."""
+        if not self.keys:
+            return None
+        for key in TICKET_KEY.findall(title):
+            if (hit := self.keys.get(key)) is not None:
+                return hit
+        found = {i.id: i for k in TICKET_KEY.findall(quote or "") if (i := self.keys.get(k))}
+        return next(iter(found.values())) if len(found) == 1 else None
+
+    def reported(self, title: str) -> tuple[Issue | None, str]:
+        """The ticket a report in chat is about: the one its title gives the key of, or has the
+        same title as. None: the report makes its own issue, as one without tickets always does."""
+        if (hit := self.named(title)) is not None:
+            return hit, "key"
+        same = self.by_norm.get(norm_title(title))
+        return (same, "exact") if same is not None and same.ticket else (None, "")
+
 
 def resolve(
-    events: list[dict[str, Any]], prs: dict[str, list[Artifact]], prior: Prior | None = None
+    events: list[dict[str, Any]],
+    prs: dict[str, list[Artifact]],
+    prior: Prior | None = None,
+    strict: bool = False,
 ) -> Resolution:
     """Resolve one or more products' verified events. `prs` maps product -> its own PRs.
 
     With `prior` (the last pass's stored results, D129) an issue event keeps its stored
     result unless it is new, its issue changed, or an issue that changed (made by another
     event now, or no longer made at all) could take part in its match (`touched`). The
-    result is the one a full pass gives; only the matching work is skipped."""
+    result is the one a full pass gives; only the matching work is skipped. `strict`: don't
+    choose between issues that fit equally well."""
     events = sorted(events, key=order)
     results = prior.results if prior else {}
     gone = sorted(prior.gone, key=order) if prior else []
@@ -194,7 +267,7 @@ def resolve(
             changed[issue.product][(issue.id, which)] = issue
 
     def new_issue(e: dict[str, Any]) -> Issue:
-        iid = issue_id(e["product"], e["issue"])
+        iid = issue_of(e)
         if iid not in issues:
             issues[iid] = made(e)
             known[e["product"]].add(issues[iid])
@@ -214,6 +287,8 @@ def resolve(
         was = results.get(e.get("id") or "")
         if was is None or was[0] in changed_ids:
             return False
+        if was[1] == "key" or known[e["product"]].named(title, e["quote"]):
+            return False  # which issue a ticket is can change with no issue made: a lookup
         if was[0] and was[1] not in CREATES and was[0] not in issues:
             return False  # can't happen with a consistent prior; match rather than guess
         nearby = changed[e["product"]]
@@ -238,24 +313,41 @@ def resolve(
                 out.append(e)
                 continue
             iid: str | None
-            if e["type"] == "issue_reported":
-                iid, how = new_issue(e).id, "reported"
+            if e.get("ticket"):  # the tracker says which: nothing to match
+                hit, how = known[e["product"]].of_ticket(e["ticket"], title), "ticket"
+                if hit is None:  # filed now, or first seen by a change (its filing is too old)
+                    how = "reported" if e["type"] == "issue_reported" else "first_seen_ticket"
+                    hit = new_issue(e)
+                hit.aliases.add(title)
+                iid = hit.id
+            elif e["type"] == "issue_reported":
+                hit, how = known[e["product"]].reported(title)
+                if hit is None:
+                    hit, how = new_issue(e), "reported"
+                else:
+                    hit.aliases.add(title)
+                iid = hit.id
             else:
                 if reusable(e, title):
                     iid, how = results[e["id"]]
                 else:
                     matched += 1
-                    hit, how = match_issue(title, e, known[e["product"]])
+                    hit, how = match_issue(title, e, known[e["product"]], strict)
                     iid = hit.id if hit else None
-                if how == "first_seen_resolved" or (iid is None and e["type"] == "issue_resolved"):
+                if how == "first_seen_resolved" or (
+                    iid is None
+                    and e["type"] == "issue_resolved"
+                    and not how.endswith(AMBIGUOUS)
+                ):
                     # "the bug about X has been resolved" with no report: HERB states fixes
                     # of bugs no customer reported. Keep them, without a customer.
                     iid, how = new_issue(e).id, "first_seen_resolved"
                 elif iid is not None:
                     issues[iid].aliases.add(title)
             if iid is None:
-                unresolved.append(e | {"why": "issue not matched"})
-                how = f"{UNMATCHED}issue not matched"
+                why = AMBIGUOUS if how.endswith(AMBIGUOUS) else "issue not matched"
+                unresolved.append(e | {"why": why})
+                how = f"{UNMATCHED}{why}"
             else:
                 e["issue_id"], e["issue_how"] = iid, how
             if e.get("id") and results.get(e["id"]) != (iid, how):
@@ -288,11 +380,16 @@ def touched(title: str, e: dict[str, Any], changed: Iterable[Issue]) -> bool:
     return False
 
 
-def match_issue(title: str, e: dict[str, Any], known: Known) -> tuple[Issue | None, str]:
+def match_issue(
+    title: str, e: dict[str, Any], known: Known, strict: bool = False
+) -> tuple[Issue | None, str]:
+    if (named := known.named(title, e["quote"])) is not None:
+        return named, "key"
     n = norm_title(title)
     if (same := known.by_norm.get(n)) is not None:
         return same, "exact"
     c = core(title)
+    who = {e.get("speaker"), e.get("person")}
 
     def best(score, pool: list[Issue], cores: list[str], floor: float) -> tuple | None:
         # Only issues at the floor can win, so a scan in rapidfuzz finds them (from a hair
@@ -303,6 +400,13 @@ def match_issue(title: str, e: dict[str, Any], known: Known) -> tuple[Issue | No
         passing = [(s, pool[k]) for _, _, k in found if (s := score(c, cores[k])) >= floor]
         if not passing:
             return None
+        if strict:  # of the best scores: this channel's, then the speaker's own; one, or none
+            top = max(s for s, _ in passing)
+            fit = [i for s, i in passing if s == top]
+            fit = [i for i in fit if i.channel == e["channel"]] or fit
+            fit = [i for i in fit if i.assignee and i.assignee in who] or fit
+            if len(fit) > 1:
+                return top, None
         return min(
             passing,
             key=lambda si: (
@@ -314,11 +418,11 @@ def match_issue(title: str, e: dict[str, Any], known: Known) -> tuple[Issue | No
         )
 
     if hit := best(fuzz.token_set_ratio, known.issues, known.cores, FUZZY):
-        return hit[1], f"fuzzy:{hit[0]:.0f}"
+        return hit[1], f"fuzzy:{hit[0]:.0f}" if hit[1] else AMBIGUOUS
     # the channel's issues: every known issue was reported before this event (time order)
     earlier, cores = known.channel[e["channel"]]
     if hit := best(fuzz.partial_ratio, earlier, cores, PARTIAL):
-        return hit[1], f"partial:{hit[0]:.0f}"
+        return hit[1], f"partial:{hit[0]:.0f}" if hit[1] else AMBIGUOUS
     # "the bug about incorrect OAuth scope assignments" names no title but repeats the
     # report's description ("... due to incorrect OAuth scope assignments"): every core word
     # of the reference must appear in one earlier report from the same channel.
@@ -333,13 +437,13 @@ def match_issue(title: str, e: dict[str, Any], known: Known) -> tuple[Issue | No
     mine = list(
         {
             i.id: i
-            for who in (e.get("speaker"), e.get("person"))
-            if who
-            for i in known.assigned.get((e["channel"], who), [])
+            for person in (e.get("speaker"), e.get("person"))
+            if person
+            for i in known.assigned.get((e["channel"], person), [])
         }.values()
     )
     if hit := best(fuzz.token_set_ratio, mine, [core(i.title) for i in mine], ASSIGNEE_FLOOR):
-        return hit[1], f"assignee:{hit[0]:.0f}"
+        return hit[1], f"assignee:{hit[0]:.0f}" if hit[1] else AMBIGUOUS
     return None, ""
 
 

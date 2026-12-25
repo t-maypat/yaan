@@ -97,6 +97,41 @@ def test_merge_requests_come_in_as_prs_with_notes_as_reviews(conn):
     assert conn.seen["get"][1]["updated_after"] == "2027-03-13T00:00:00Z"
 
 
+def test_the_daily_check_reads_the_list_only(conn):
+    [s] = conn.states(to_ms("2027-03-13T00:00:00Z"))
+    assert (s.ref, s.state, s.updated_ms) == (conn.pr_id(11), "merged", to_ms(MR["updated_at"]))
+
+
+def test_when_a_merge_request_closed_reopened_and_merged_is_what_gitlab_says(conn):
+    """D148: closings and reopenings from its state events, the merge from the MR itself."""
+    who = {"username": "hannah"}
+    state = lambda value, at: {"state": value, "created_at": at, "user": who}  # noqa: E731
+    events = [
+        state("reopened", "2027-03-13T01:30:00Z"),
+        state("closed", "2027-03-13T01:00:00Z"),
+        state("merged", "2027-03-13T02:00:00Z"),
+    ]
+    answers = {"events": httpx.Response(200, json=events)}
+    conn.http = httpx.Client(
+        base_url="https://gitlab.com/api/v4",
+        transport=httpx.MockTransport(lambda r: answers["events"]),
+    )
+    merge = {"value": "merged", "ts_ms": to_ms("2027-03-13T02:00:00Z"), "by": "eid_9e9883de"}
+    assert [h["value"] for h in conn.history(MR | {"merge_user": who})] == [
+        "closed",
+        "open",
+        "merged",
+    ]
+    answers["events"] = httpx.Response(404, json={"message": "404 Not Found"})  # an old GitLab
+    assert conn.history(MR | {"merge_user": who}) == [merge]
+    closed = MR | {"state": "closed", "merged_at": None, "closed_at": None}
+    assert conn.history(closed) is None  # it doesn't say when: inferred, and marked so
+    assert conn.history(MR | {"state": "opened"}) == []
+    answers["events"] = httpx.Response(502)  # not now is not "nothing happened"
+    with pytest.raises(ConnectorError, match="502"):
+        conn.history(MR)
+
+
 def test_notes_go_on_the_targeted_mr_or_the_issues_fix_mr(conn, monkeypatch):
     rows = [{"id": conn.pr_id(11)}, {"id": "pr:github_com_salesforce_x_pull_3"}]
     monkeypatch.setattr(db, "run", lambda name, params, **k: type("R", (), {"rows": rows}))

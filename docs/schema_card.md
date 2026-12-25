@@ -37,3 +37,5 @@ WHERE r.state = 'CHANGES_REQUESTED'
 WITH p, count(DISTINCT pr) AS n
 RETURN p.id AS id, p.name AS name, n ORDER BY n DESC LIMIT 5
 ```
+
+In org mode (a team's own data) some nodes carry more: `Issue.ticket` ('jira:OPS-101') and `Issue.tracker_status` ('open' | 'done' | 'dismissed'), what the team's tracker says of it; `Event.ticket`; `PR.paths[]`, the directories a pull request changed, which make `Area`s of kind 'code'; `Artifact.source_ms`, the source's version taken in; and `Customer {id 'cust:…', name}` for each name the tracker gives.

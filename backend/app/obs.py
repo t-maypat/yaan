@@ -18,6 +18,7 @@ import logging
 import sys
 import threading
 import time
+from collections.abc import Callable
 from contextvars import ContextVar
 from typing import Any
 
@@ -74,6 +75,18 @@ def event(component: str, msg: str, level: int = logging.INFO, **fields: Any) ->
 def say(component: str):
     """A `say` for code that narrates (the connector loop): each line a log record."""
     return lambda text: event(component, str(text))
+
+
+# --- a long round's signs of life (D150) ------------------------------------------------------
+# A first read of a big tool takes many minutes, and the heartbeat is written at the end of a
+# round: the worker looked dead while it worked. Whatever does a piece of a long job says so
+# here; the connector loop, which owns the heartbeat, listens.
+on_progress: Callable[[str], None] | None = None
+
+
+def progress(what: str) -> None:
+    if on_progress is not None:
+        on_progress(what)
 
 
 # --- metrics ---------------------------------------------------------------------------------

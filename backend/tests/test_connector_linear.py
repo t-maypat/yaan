@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from app import db
-from app.connectors import linear
+from app.connectors import base, linear
 from app.connectors.base import Maps
 from app.connectors.experimental import to_ms
 from app.llm import quote_in
@@ -109,6 +109,63 @@ def test_an_issue_becomes_messages_with_deterministic_events(conn):
     assert comment.updated_ms == to_ms("2027-03-12T21:00:00Z")
     sent = conn.seen["queries"][0]["variables"]["filter"]
     assert sent == {"team": {"key": {"eq": "ENG"}}}  # first round: no updatedAt bound
+
+
+def test_an_issues_moves_come_from_its_history(conn, monkeypatch):
+    """D148: settled, reopened and settled again, each at its time and by whoever made it. An
+    automation has no name in Linear: the assignee stands for it."""
+    types = {"Todo": "unstarted", "In Progress": "started", "Done": "completed"}
+    types |= {"Canceled": "canceled"}
+
+    def move(n, old, new, actor):
+        states = {"fromState": old and {"name": old, "type": types[old]}}
+        states |= {"toState": new and {"name": new, "type": types[new]}}
+        at = f"2027-03-13T0{n}:00:00.000Z"
+        return {"id": f"h{n}", "createdAt": at, "actor": actor and {"id": actor}, **states}
+
+    nodes = [
+        move(4, "In Progress", "Done", None),  # a merged pull request moved it
+        move(1, "Todo", "Done", "u-bob"),
+        move(2, "Done", "In Progress", "u-hannah"),
+        move(3, None, None, "u-hannah"),  # an edit that moved nothing
+        move(5, "Todo", "In Progress", "u-hannah"),
+    ]
+    real = conn._gql
+    history = {"issue": {"history": {"nodes": nodes}}}
+    monkeypatch.setattr(
+        conn, "_gql", lambda q, v=None: history if "History" in q else real(q, v)
+    )
+    created, *moves, comment = conn.fetch(0)
+    assert [(m.events[0]["type"], m.artifact.author_eid) for m in moves] == [
+        ("issue_resolved", "eid_bd791efc"),
+        ("issue_reopened", "eid_9e9883de"),
+        ("issue_resolved", "eid_9e9883de"),
+    ]
+    assert all(m.events[0]["ticket"] == "linear:ENG-12" for m in [created, *moves])
+    assert moves[1].artifact.id == "msg:synthetic-linear-ENG-12-change-h2"
+    assert conn.ident_of(moves[1].artifact.id) == "ENG-12"
+    assert created.updated_ms == to_ms(ISSUE["updatedAt"])  # an edit re-reads what it says
+
+    def limited(q, v=None):
+        if "History" in q:
+            raise linear.ConnectorError('Linear POST /graphql: 400 {"code": "RATELIMITED"}')
+        return real(q, v)
+
+    monkeypatch.setattr(conn, "_gql", limited)
+    conn.kept = base.Kept()
+    with pytest.raises(linear.ConnectorError, match="RATELIMITED"):  # not now: the round waits
+        conn.fetch(0)
+
+
+def test_the_daily_check_and_an_issue_created_as_done(conn, monkeypatch):
+    """D154: no move says it is done: its state does."""
+    [s] = conn.states(0)
+    assert (s.ref, s.state) == ("linear:ENG-12", "done")
+    empty = {"issue": {"history": {"nodes": []}}}
+    monkeypatch.setattr(conn, "_gql", lambda q, v=None: empty)
+    [move] = conn.moves(ISSUE)
+    assert (move["kind"], move["at"]) == ("issue_resolved", ISSUE["completedAt"])
+    assert conn.moves(ISSUE | {"state": {"name": "Todo", "type": "unstarted"}}) == []
 
 
 def test_the_cursor_filters_by_updated_at(conn):

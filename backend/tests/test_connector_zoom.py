@@ -93,8 +93,17 @@ def test_the_window_never_exceeds_a_month(conn):
     assert time.time() - start <= (zoom.MAX_DAYS + 1) * 86400 + 86400
 
 
-def test_nothing_older_than_the_cursor_and_nothing_without_a_transcript(conn):
-    assert conn.fetch(to_ms("2027-03-15T00:00:00Z")) == []
+def test_a_late_transcript_is_still_read_and_each_is_downloaded_once(conn):
+    """D152: a transcript finished after a later meeting's was skipped for good: its recording
+    had ended before the cursor. The runner skips what is already in, by its version."""
+    after = to_ms("2027-03-15T00:00:00Z")
+    (late,) = conn.fetch(after)
+    assert late.updated_ms < after
+    conn.fetch(after)
+    assert len(conn.seen["downloads"]) == 1
+
+
+def test_nothing_without_a_transcript(conn):
     assert conn.normalize(dict(MEETING, recording_files=[MEETING["recording_files"][0]])) is None
 
 

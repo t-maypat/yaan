@@ -37,7 +37,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from app import db, forget, llm, org
+from app import db, forget, llm, obs, org
 from app.config import get_settings
 from app.ingest import chunk_embed, extract, fold, linker, structural
 from app.ingest import events as event_store
@@ -45,7 +45,7 @@ from app.ingest.normalize import Artifact, normalized_dir, parse_ts, read_jsonl
 from app.sentinel import engine
 
 SYNTHETIC_PREFIX = "msg:synthetic-"
-LIVE_KINDS = ("message", "pr", "doc")
+LIVE_KINDS = ("message", "pr", "doc", "meeting")
 
 
 class LiveError(ValueError):
@@ -162,6 +162,8 @@ def ingest_batch(
             return _prepare(a, graph, events, replace, artifacts[:n])
         except Exception as e:  # this item only
             return e
+        finally:
+            obs.progress(f"reading {a.kind} {n + 1} of {len(items)}")
 
     if workers > 1 and len(items) > 1:
         with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -214,7 +216,10 @@ def _prepare(
         check_synthetic(a.id)
     if a.kind not in LIVE_KINDS:
         raise LiveError(f"live ingestion takes {LIVE_KINDS}, not {a.kind!r}")
-    if a.author_eid not in meta.employees:
+    if a.kind == "meeting":  # nobody wrote it: who spoke is who may read it (D152)
+        if not set(a.participants) & set(meta.employees):
+            raise LiveError("nobody in this meeting is known, so nobody could read it")
+    elif a.author_eid not in meta.employees:
         raise LiveError(f"unknown author {a.author_eid!r}")
     if present_ids(graph, [a.id]) and not replace:
         raise LiveError(f"{a.id!r} is already in {graph!r}: run `yaan demo reset` to replay it")
@@ -311,9 +316,15 @@ def _write_one(p: dict[str, Any], graph: str) -> None:
     t = time.perf_counter()
     rows = structural.product_rows(product, [a], set(meta.employees), received_ms)
     rows["upsert_channels"] = []  # the channel exists (checked above); don't overwrite it
-    if not org.active():  # HERB's product carries codenames; an org's is created here if new
+    if org.active():  # the customers its tickets name, before the fold links them (D149)
+        rows["upsert_customers"] = org.customers_named(p["kept"])
+    else:  # HERB's product carries codenames; an org's is created here if new
         rows["upsert_products"] = []
     structural.load(rows, graph)
+    if again and a.kind == "pr":  # the states its record no longer gives go (D148)
+        keep = [r["id"] for r in rows["upsert_decisions"]]
+        gone = {"topic": f"{a.id}/status", "keep": keep}
+        db.run("clear_pr_states", gone, graph=graph, readonly=False)
     stages["s2_structural"] = _ms(t)
 
     t = time.perf_counter()
@@ -619,12 +630,27 @@ def _load_base(version: tuple) -> tuple[list[dict[str, Any]], dict[str, list[Art
     return events, arts
 
 
+def versions(graph: str, ids: list[str]) -> dict[str, int | None]:
+    """Which of `ids` are artifacts in `graph`, each with the source's version it holds: None
+    when that isn't known (it came in another way, or its last read was never finished)."""
+    out: dict[str, int | None] = {}
+    for lo in range(0, len(ids), 5000):  # a first read of a big tool names tens of thousands
+        some = ids[lo : lo + 5000]
+        rows = db.run("artifacts_present", {"ids": some, "limit": len(some)}, graph=graph).rows
+        out |= {r["id"]: r["version"] for r in rows}
+    return out
+
+
+def mark_versions(found: dict[str, int], graph: str) -> None:
+    """These items are in, whole, at these versions of their source (D150)."""
+    rows = [{"id": i, "version": v} for i, v in found.items()]
+    if rows:
+        db.run("mark_versions", {"rows": rows}, graph=graph, readonly=False)
+
+
 def present_ids(graph: str, ids: list[str]) -> set[str]:
     """Which of `ids` are artifacts in `graph`: the graph says, not a log file (D101)."""
-    if not ids:
-        return set()
-    rows = db.run("artifacts_present", {"ids": ids, "limit": len(ids)}, graph=graph).rows
-    return {r["id"] for r in rows}
+    return set(versions(graph, ids))
 
 
 def _read(graph: str, name: str) -> list[dict[str, Any]]:

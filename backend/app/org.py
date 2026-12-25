@@ -111,6 +111,7 @@ def parse_roster(path: Path) -> dict[str, dict[str, Any]]:
             "org": e.get("org") or "",
             "team": str(e.get("team") or "").strip(),  # the org chart, for WORKS_ON (D127)
             "admin": admin(path, e),  # runs Yaan: ops pages, dead letters, tokens (D133)
+            "bot": bool(e.get("bot")),  # a program's account: never ranked or an expert (D152)
             "accounts": accounts,
         }
     return out
@@ -158,6 +159,19 @@ def unknown_speakers() -> str:
     value = raw.get("unknown_speakers", "unverified")
     if value not in UNKNOWN:
         raise OrgError(f"{PEOPLE_FILE.name}: unknown_speakers must be one of {UNKNOWN}")
+    return value
+
+
+@lru_cache
+def people_rankings() -> bool:
+    """people.yaml's `people_rankings` (D151): off, and Yaan never orders people by how many
+    pull requests, reviews or fixes they have. Who knows an area still has an answer."""
+    if not PEOPLE_FILE.is_file():
+        return True
+    raw = yaml.safe_load(PEOPLE_FILE.read_text(encoding="utf-8")) or {}
+    value = raw.get("people_rankings", True)
+    if not isinstance(value, bool):
+        raise OrgError(f"{PEOPLE_FILE.name}: people_rankings must be on or off, not {value!r}")
     return value
 
 
@@ -259,6 +273,26 @@ def person_id(
     return eid
 
 
+def listed_name(name: str | None) -> str | None:
+    """The one person people.yaml lists under this name, else None: for tools that show who
+    spoke by name only (Meet, Zoom, D152)."""
+    wanted = " ".join((name or "").split()).casefold()
+    found = [e for e, p in roster().items() if " ".join(p["name"].split()).casefold() == wanted]
+    return found[0] if len(found) == 1 else None
+
+
+# --- programs with an account (D152) ------------------------------------------------------------
+def bots(graph: str) -> frozenset[str]:
+    """Accounts that are programs, not people: GitHub's `…[bot]` ones (dependabot, renovate) and
+    the ones people.yaml marks `bot: true`. Their pull requests are in the graph like anyone's,
+    but a program is nobody's expert, top contributor or closest colleague."""
+    return frozenset(
+        eid
+        for eid, p in directory(graph).items()
+        if p.get("bot") or str(p.get("key") or "").endswith("[bot]")
+    )
+
+
 def met_id(key: str) -> str:
     """The id of the person a key (`email:…` or `source:account`) names: the 8-digit id it was
     registered under before D130, else a 16-digit one. Two keys on one id are refused loudly:
@@ -340,6 +374,21 @@ def metadata(graph: str):
     from app.ingest.structural import Metadata
 
     return Metadata(employees=directory(graph), hierarchy=[], customers=[])
+
+
+# --- customers (D149) --------------------------------------------------------------------------
+# A team has no list of customers to load. Its tracker names them, the way connectors.yaml's
+# `customer_pattern` says, so each name a ticket gives is a customer; chat then finds the known
+# ones by name. The id is a hash: it carries no words of the ticket into logs or tombstones.
+def customer_id(name: str) -> str:
+    slug = "".join(ch for ch in name.casefold() if ch.isalnum())
+    return f"cust:{hashlib.sha1(slug.encode('utf-8')).hexdigest()[:12]}"
+
+
+def customers_named(events: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The customers a tracker's own events name, as rows for upsert_customers."""
+    names = [n.strip() for e in events if e.get("ticket") for n in (e["customer"] or "").split(";")]
+    return [{"id": customer_id(n), "name": n, "role": None} for n in dict.fromkeys(names) if n]
 
 
 # --- products and channels from connectors.yaml ------------------------------------------------
@@ -647,11 +696,13 @@ def set_teams(graph: str, people: list[dict[str, Any]]) -> int:
 
 
 def people_in(artifact) -> list[str]:
-    """The people one artifact involves: its author, reviewers, participants and @mentions."""
+    """The people one artifact involves: its author, reviewers, participants, @mentions, and
+    who merged, closed or reopened a pull request."""
     from app.ingest.linker import EID as MENTION
 
     meta = artifact.meta or {}
     found = [artifact.author_eid, *artifact.participants]
     found += [r.get("reviewer_eid") for r in meta.get("reviews") or []]
+    found += [h.get("by") for h in meta.get("history") or []]
     found += MENTION.findall(artifact.text or "")
     return [e for e in dict.fromkeys(found) if e]

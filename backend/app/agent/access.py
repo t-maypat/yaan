@@ -13,6 +13,11 @@ or spoke in them. Everything else is visible to everyone in the company.
 Derived nodes inherit from their sources (D100): an issue, claim, decision or alert is visible
 only if the viewer may see at least one artifact it was derived from (`derived_sources.cypher`).
 Without that, an issue reported only in a private channel kept its title, status and customers.
+A customer a team's own tickets name (`cust:`, D149) is derived too: visible with one of its issues.
+
+A derived node some of whose sources are hidden keeps its state but loses the words it copied
+from them (`BORROWED`, D147): an issue first reported in a private channel kept that report's
+quote as its description, for anyone who could see one public mention of it.
 
 Fail-closed: an id the policy can't place (not in the graph, or a derived node with no source)
 is hidden. When anything is hidden, the result's counts (`counts_by_status`, `count`, a
@@ -26,6 +31,8 @@ audience, and anything whose access isn't known is hidden.
 An audience (`Access.audience`) is a set of readers rather than one person: everyone in one
 channel (a Slack answer posted there, S1), or everyone in the company (text that leaves Yaan:
 alert cards and drafted comments, S3). It sees what is open to all, plus that channel's own.
+Where people from outside the company read the channel too (Slack guests, Slack Connect, D147),
+"open to all" isn't open to them: that audience sees the channel's own messages and nothing else.
 """
 
 import re
@@ -41,11 +48,13 @@ from app.config import REPO_ROOT
 
 POLICY = REPO_ROOT / "permissions.yaml"
 ARTIFACT_ID = re.compile(r"^(msg|mtg|chat|doc|pr|url):")
-DERIVED_ID = re.compile(r"^(iss|dec|clm|alert):")
+DERIVED_ID = re.compile(r"^(iss|dec|clm|alert|cust):")  # cust: named by a team's own tickets
 AGGREGATES = frozenset(
     {"counts_by_status", "counts_by_kind", "count", "total_ranked", "reopen_count", "size"}
 )
 RANKED = frozenset({"n", "rank"})  # in a ranking's rows: computed over everything
+# words a derived node copied from its sources, dropped unless every source is visible (D147)
+BORROWED = frozenset({"description", "aliases"})
 UNSCOPED = {  # search for no viewer: everything (the demo's default, the eval)
     "scoped": False,
     "reach_channels": [],
@@ -66,6 +75,9 @@ class Policy:
 
 @lru_cache
 def policy() -> Policy:
+    if not POLICY.is_file() and not org.active():
+        # the demo's private channels would silently be open to every viewer (D153)
+        raise FileNotFoundError(f"{POLICY.name} is missing: it says who may read what in the demo")
     raw = yaml.safe_load(POLICY.read_text(encoding="utf-8")) if POLICY.is_file() else {}
     return Policy(tuple(raw.get("private_channels") or ()), raw.get("meetings") or "attendees")
 
@@ -85,7 +97,9 @@ class Access:
     graph: str | None = None
     rules: Policy = field(default_factory=policy)
     channel: str | None = None  # an audience's channel: everyone who reads it
+    outsiders: bool = False  # people from outside the company read that channel too
     _known: dict[str, bool] = field(default_factory=dict)
+    _partly: set[str] = field(default_factory=set)  # derived nodes with a hidden source
     _reach: dict[str, Any] | None = None
 
     def __post_init__(self) -> None:
@@ -102,10 +116,13 @@ class Access:
         self.meetings = ids("viewer_meetings")
 
     @classmethod
-    def audience(cls, channel: str | None = None, graph: str | None = None) -> "Access":
+    def audience(
+        cls, channel: str | None = None, graph: str | None = None, outsiders: bool = False
+    ) -> "Access":
         """What every reader of `channel` may see: what is open to the whole company, plus
-        that channel's own messages. With no channel, what the whole company may see."""
-        return cls(None, graph, channel=channel)
+        that channel's own messages. With no channel, what the whole company may see. With
+        `outsiders` among the readers, only the channel's own messages."""
+        return cls(None, graph, channel=channel, outsiders=outsiders)
 
     def private(self, channel: str | None) -> bool:
         return bool(channel) and any(fnmatch(channel, p) for p in self.rules.private_channels)
@@ -125,7 +142,10 @@ class Access:
         )
         self._place(artifacts)
         for i in derived:  # visible iff one of its sources is
-            self._known[i] = any(self._known.get(s, False) for s in sources.get(i, ()))
+            seen = [self._known.get(s, False) for s in sources.get(i, ())]
+            self._known[i] = any(seen)
+            if any(seen) and not all(seen):
+                self._partly.add(i)
         return {i for i in ids if self._known.get(i, False)}
 
     def _place(self, artifact_ids: list[str]) -> None:
@@ -134,7 +154,9 @@ class Access:
             return
         rows = db.run("artifact_access", {"ids": todo, "limit": len(todo)}, graph=self.graph)
         for r in rows.rows:
-            if r["kind"] == "meeting" and self.rules.meetings == "attendees":
+            if self.outsiders:
+                ok = r["kind"] != "meeting" and r["channel_id"] in self.channels
+            elif r["kind"] == "meeting" and self.rules.meetings == "attendees":
                 ok = r["id"] in self.meetings
             elif org.active():
                 ok = self.org_visible(r)
@@ -151,6 +173,13 @@ class Access:
         inside its queries, before the limit, so a restricted viewer gets k results they can
         read instead of the top k minus the hidden ones. The rules are `_place`'s; redaction
         still runs on the results."""
+        if self._reach is None and self.outsiders:
+            self._reach = UNSCOPED | {
+                "scoped": True,
+                "reach_channels": sorted(self.channels),
+                "reach_meetings": [],
+                "reach_unchanneled": False,
+            }
         if self._reach is None:
             rows = db.run_all("channel_access", {}, cap=50_000, graph=self.graph)
             if org.active():
@@ -213,11 +242,13 @@ class Access:
         a hidden artifact or derived node under any key goes (D131: `via`, `subject_id`,
         `trigger_id`, `thread_id` ... carried rows about hidden items when only five keys were
         checked); so does a hidden id in a list. With anything hidden, counts over everything
-        go too."""
+        go too. A row about a derived node some of whose sources are hidden loses the words
+        copied from them (`BORROWED`)."""
         found: set[str] = set()
         _ids(value, found)
         hidden = found - self.allowed(found)
-        if not hidden:
+        partly = found & self._partly
+        if not hidden and not partly:
             return value, set()
 
         def walk(v: Any, in_ranking: bool = False) -> Any:
@@ -225,8 +256,11 @@ class Access:
                 if any(isinstance(x, str) and x in hidden for x in v.values()):
                     return _DROP  # fail closed: the row is, or is about, something hidden
                 out = {}
+                borrowed = BORROWED if v.get("id") in partly else ()
                 for k, x in v.items():
-                    if k in AGGREGATES or (in_ranking and k in RANKED):
+                    if k in borrowed:
+                        continue
+                    if hidden and (k in AGGREGATES or (in_ranking and k in RANKED)):
                         continue
                     if (w := walk(x, k == "ranking")) is not _DROP:
                         out[k] = w
@@ -240,7 +274,7 @@ class Access:
         out = walk(value)
         if out is _DROP:  # e.g. get_artifact on a hidden source
             out = {"hidden_by_permissions": True}
-        elif isinstance(out, dict):
+        elif hidden and isinstance(out, dict):
             out["counts_hidden"] = HIDDEN_NOTE
         return out, hidden
 

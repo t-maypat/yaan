@@ -4,7 +4,9 @@ What we measured, how, and what the numbers do and don't show. Every figure here
 
 > **Name:** every run here was made while Yaan was called Lore, so its run folders, results files and `eval/heldout_runs.log` say `lore` / `lore-search`; the tables read them as `yaan` / `yaan-search` (D144). The numbers are unchanged.
 
-> **Status (18 Oct, final; intervals added 19 Oct):** the held-out run is done, once, for all three systems (§3a; `eval/heldout_runs.log` has one opening per system); **held-out is the headline**, with 95% intervals in §3b. §3 keeps the dev results the system was built against.
+> **Status (18 Oct, final; intervals added 19 Oct):** the held-out run is done, once, for every system (§3a; `eval/heldout_runs.log` has one opening per system); **held-out is the headline**, with 95% intervals in §3b. §3 keeps the dev results the system was built against.
+>
+> **Added 25 Dec:** two results measured on 19 October and left out until now because they were less flattering: a fairer baseline (`baseline-meta`, §2–§3b), which narrows Yaan's held-out lead over plain RAG from 54 points to 46, and how far the live path a team runs agrees with the batch path these scores come from (§3e).
 
 ## 1. The benchmark
 [HERB](https://huggingface.co/datasets/Salesforce/HERB) (Salesforce AI Research, CC BY-NC 4.0) is a synthetic company: 30 products, each with Slack channels, meeting transcripts, documents, pull requests and shared links, plus questions with ground truth.
@@ -22,6 +24,7 @@ Each row is one change away from the next, so the gap between two rows is what t
 | System | What it is |
 |---|---|
 | **baseline** | Hybrid RAG on the same FalkorDB search Yaan uses (full-text + vector, fused): the top 20 chunks with their authors, then one model call |
+| **baseline-meta** | The baseline, handed one more document per question: every customer and person its chunks name, with the customer's company and the person's role. The joins the graph makes, as text |
 | **yaan-search** | Yaan's agent loop, citation validator and prompt, with only `search_artifacts` and `get_artifact`: Yaan without the graph |
 | **yaan** | The full agent: 17 tools that walk the graph (decision lineage with validity windows, as-of status, counts computed in Cypher, absences, expertise, blast radius, connection paths, guarded text-to-Cypher) |
 | **yaan-unvalidated** | The same run as `yaan`, scoring the model's first answers as written: no citation validator, no fixed abstention line (D069, D076) |
@@ -33,6 +36,7 @@ All systems: Claude Haiku 5.5 for answers (effort medium); product-scoped retrie
 | System | Content | People | Customer | Artifact | **Avg** | Unanswerable declined | Answerable abstained | Quotes verified | p50 / p95 answer | Tokens / answer | Cost (200 q) |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | baseline | 12.8 | 27.6 | 0.0 | 18.2 | **14.7** | 73.1% | 68.8% | 97.9% | 5.2 / 9.9 s | 4,249 | $0.14 |
+| baseline-meta (19 Oct) | 12.0 | 26.8 | 39.7 | 17.8 | **24.1** | 68.3% | 65.6% | 98.5% | 5.7 / 10.0 s | 5,004 | $0.22 |
 | yaan-search | 18.8 | 44.3 | 0.0 | 36.8 | **25.0** | 81.7% | 41.7% | 100% | 13.2 / 21.1 s | 2,001 | $0.58 |
 | **yaan** | **73.9** | **88.4** | **88.4** | **82.2** | **83.2** | **87.5%** | 4.2% | **100%** | 9.4 / 19.5 s | 1,633 | $0.58 |
 | yaan-unvalidated | 72.7 | 89.1 | 88.4 | 80.4 | 82.6 | 42.3% | 3.1% | — | (same run) | | |
@@ -41,7 +45,8 @@ All systems: Claude Haiku 5.5 for answers (effort medium); product-scoped retrie
 The HERB row is the published result for a different model and setup: context, not a head-to-head.
 
 **What the gaps say:**
-- **The graph is most of the score:** 25.0 → 83.2 between yaan-search and yaan, with everything else the same. Customer questions go from 0 to 88.4: bug reports name customer ids like `CUST-0026`, and only the graph links an id to a customer to a company.
+- **The graph is most of the score:** 25.0 → 83.2 between yaan-search and yaan, with everything else the same. Customer questions go from 0 to 88.4: bug reports name customer ids like `CUST-0026`, and the graph links an id to a customer to a company.
+- **Part of that is data, not structure.** Given the same directory as text, plain RAG goes from 0 to 39.7 on Customer questions and from 14.7 to 24.1 overall. The rest of the gap is the agent, and what the graph lets it do: count, follow a status through time, find what isn't there.
 - **The agent loop alone is worth ~10 points** (14.7 → 25.0), and its abstentions are far fewer on answerable questions.
 - **The validator's job is honesty, not points** (Avg 82.6 vs 83.2). It found a problem in 33% of first answers; one repair round fixed most; 19 unsupported sentences were dropped; 21 url lines were cited automatically; 1 answer became an abstention because nothing provable was left.
 - **The unanswerable gap (42.3% → 87.5%) is mostly the abstention line, not the validator (correction, D076).** The model itself chose to abstain in all 91 declines. In 47 of them its own text explained near-misses ("No Product Manager reviewed it; the feedback came from…"), which HERB's judge counts as an attempt. Yaan replaces an abstention's text with a fixed line: "Not found in Yaan's graph: no evidence answers this question. Searched with: …".
@@ -54,12 +59,13 @@ The 7 test products (189 answerable + 210 unanswerable questions), never read wh
 | System | Content | People | Customer | Artifact | **Avg** | Unanswerable declined | Answerable abstained | Quotes verified | p50 / p95 answer | Tokens / answer | Cost (399 q) |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | baseline | 12.6 | 13.3 | 0.0 | 12.6 | **9.6** | 80.0% | 79.9% | 98.5% | 4.8 / 8.9 s | 3,931 | $0.30 |
+| baseline-meta (19 Oct, `T1206Z`) | 15.4 | 13.6 | 21.8 | 19.8 | **17.6** | 71.9% | 64.0% | 98.8% | 5.4 / 9.4 s | 4,635 | $0.39 |
 | yaan-search | 17.7 | 37.6 | 0.0 | 41.5 | **24.2** | 81.9% | 47.6% | 100% | 13.0 / 19.8 s | 1,926 | $1.07 |
 | **yaan** | **64.0** | **65.2** | **54.2** | **71.3** | **63.6** | 76.7% | 8.5% | **100%** | 9.7 / 19.9 s | 1,690 | $1.12 |
 | *HERB paper, best product-specific agent (GPT-4o ReAct)* | | | | | *43.4* | *29.3%* | | | | | |
 
 **What it says:**
-- **The graph is still most of the score:** 24.2 → 63.6 between yaan-search and yaan, the same gap in kind as on dev (25.0 → 83.2). Search-only systems still score 0 on Customer questions.
+- **The graph is still most of the score:** 24.2 → 63.6 between yaan-search and yaan, the same gap in kind as on dev (25.0 → 83.2). Systems that only search still score 0 on Customer questions; plain RAG with the customer directory scores 21.8 there, against Yaan's 54.2.
 - **Yaan loses 20 points from dev to held-out** (83.2 → 63.6), most in Customer (88.4 → 54.2) and People (88.4 → 65.2). The fixes of §6 were found by reading dev answers; this is the part that didn't carry over to new products. The held-out questions stay unread, so we report the gap and don't analyze it per question.
 - **The systems without the graph barely move** (25.0 → 24.2, 14.7 → 9.6): new products aren't harder in general; the drop is in what Yaan learned from dev.
 - **Declining unanswerables dropped** (87.5% → 76.7%), and Yaan abstained on more answerable questions (4.2% → 8.5%).
@@ -74,15 +80,18 @@ Bootstrap over questions (10,000 resamples within each category, so every resamp
 |---|---|---|---|---|
 | **yaan** | **63.6** | 57.8–69.4 | 76.7% | 71.0–82.4 |
 | yaan-search | 24.2 | 19.6–28.8 | 81.9% | 76.7–86.7 |
+| baseline-meta | 17.6 | 13.3–22.3 | 71.9% | 65.7–77.6 |
 | baseline | 9.6 | 6.7–12.9 | 80.0% | 74.3–85.2 |
 
 | Paired difference (Avg) | Dev (200 q) | Held-out (399 q) |
 |---|---|---|
 | yaan − yaan-search: the graph tools | +58.2 (51.0–65.4) | **+39.4 (32.6–46.2)** |
+| yaan − baseline-meta: against the fairer baseline | +59.1 (50.1–68.2) | **+46.0 (40.0–52.0)** |
 | yaan − baseline | +68.5 (62.0–74.9) | +54.0 (48.0–59.9) |
 
 **What it says:**
 - **The graph tools are worth about 40 points on unseen products, and the interval is far from zero.** The dev gap (+58) overstates it: yaan-search barely moves between splits, Yaan loses 20 (§3a).
+- **About 8 of the 54 points over plain RAG are the customer and people directory**, which the graph holds and the plain baseline was never given. The other 46 are not.
 - **Declining unanswerables does not separate the systems on held-out:** the three intervals overlap. Yaan's dev lead there (87.5% vs 81.7%) didn't carry over; it isn't claimed.
 - **What the intervals don't cover:** they resample questions, not the model. One run per system (§7): run-to-run spread from sampling (no temperature on Haiku 5.5) comes on top.
 
@@ -104,6 +113,19 @@ The citation validator now also asks that a quote back its sentence (at least 3 
 - **The stricter check costs no score:** the paired difference is +0.1 (95% interval −6.6 to +5.8); the category moves (Content up, Customer down) are within one run's sampling spread.
 - **The validator found a problem in 35% of first answers and the repair round fixed almost all**; 12 sentences dropped, none turned into an abstention.
 - **Most answers were generated afresh, not replayed:** the graph's derived layer was rewritten (D101) and query results without an `ORDER BY` came back in a different order, which changed the cached conversations' keys. Cost $0.44 answers + judging.
+
+## 3e. The live path is not the one scored here (19 Oct, D102)
+The scores above come from the batch path: a product's whole history is extracted a conversation at a time. A team runs the live path, which reads each new message with the few before it. Replayed over one dev product (VizForce, `python -m app.eval.parity`; [`results/parity_VizForce.json`](results/parity_VizForce.json)), against the batch path's events:
+
+| | Live | Batch |
+|---|---|---|
+| Events found | 106 | 73 |
+| Of the batch path's events, also found live | 86% | |
+| Of the live path's events, also found by the batch | 59% | |
+| Issues and pull requests that end in the same state | 40 of 48 (83%) | |
+
+- **The live path says more, not only less:** a message that restates a decision ("revert PR#2", said again) becomes a claim of its own, where the batch path pins one event to each change. Eight of the 48 topics end in another state. The live path has changed since this run (it reads a thread whole), and the comparison hasn't been run again.
+- **So a team should expect less than the scores above from chat alone.** What a tracker or a code host records (Jira, Linear, GitHub, GitLab) isn't read by a model at all, and doesn't depend on this. There is no public benchmark of a team's own tools, and we have not published a score for org mode.
 
 ## 4. HERB-Drift: right about now, and about then (13.1)
 24 hand-labeled dev questions (`eval/drift_set.json`): 11 about the current status of an issue or PR, 10 "as of <date>", 3 "why". Ground truth was read from the raw messages by hand, never from Yaan's graph, and every item lists its message ids. A Haiku judge classifies each answer as correct, stale (a state that held at another time), abstained or wrong.
@@ -168,7 +190,8 @@ In the check, the wrongly answered unanswerables went from 4 to 0.
 - **The drift set is small (24) and ours.** Its ground truth is public with message ids, so it can be checked.
 - **Permissions (W7) are synthetic.** Since D100 counts computed over hidden sources are left out for that viewer, not recomputed.
 - **The judge is the answerer's model family** (Haiku 5.5 judges Haiku 5.5). Every system shares it, so comparisons are fair to each other; the checks of §3c found it conservative, not lenient, but they are a model's reading, not a human's.
-- **Part of the graph's lead is data the graph joins, not structure alone.** Search-only systems score 0 on Customer questions because a report names `CUST-0026` and only HERB's metadata, which only the graph links, says which company that customer works at. A baseline that indexes that metadata as documents would separate the two (planned, 18.5b).
+- **Part of the graph's lead is data the graph joins, not structure alone.** Search-only systems score 0 on Customer questions because a report names `CUST-0026`, and HERB's metadata, which only the graph links, says which company that customer works at. `baseline-meta` separates the two: about 8 of the 54 held-out points (§3b).
+- **These are the batch path's scores, with the prompt written for HERB.** The live path, which a team runs, agrees with it on five topics in six (§3e).
 
 ## 9. Reproduce
 ```powershell

@@ -8,6 +8,11 @@ There are no Feature nodes (R1-6), so expertise is measured over **areas** of a 
   title, since HERB re-attempts the same titled work; a revert joins the work item of the PR
   it reverts (REVERTS). A bug-fix PR belongs to its issue's component instead.
 
+A team's own repositories don't re-attempt titled work: every pull request has its own title, and
+one area per title made everyone the only expert on everything they ever merged. In org mode
+(D152) a pull request belongs to the `code` areas it changed, the directories of its files
+(`code_areas`), delivered when it is merged.
+
 A **delivery** is one unit of work in an area: an issue fixed there (authored the FIXES PR, or
 stated the resolution), or a PR authored in a work item. Degree-of-authorship (Fritz et al.,
 adapted from files to areas, CONTEXT §3.2 / §9.7), per person p and area a:
@@ -27,6 +32,7 @@ Pure functions here; `derive.expertise` reads the graph and writes the result.
 import math
 import re
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -69,11 +75,55 @@ def work_item_key(title: str, product: str) -> str:
     return norm_text(_REVERT.sub("", title or ""), product)
 
 
+# directory names that say how a repository is laid out, not what a directory is about
+LAYOUT = frozenset(
+    "src lib libs app apps packages services modules pkg internal cmd main java kotlin python com "
+    "org net io source sources".split()
+)
+ASIDE = frozenset(
+    "test tests __tests__ spec specs e2e fixtures __snapshots__ docs doc node_modules vendor dist "
+    "build generated".split()
+)
+MAX_PR_AREAS = 5  # a pull request's most changed areas
+WIDE = 12  # changes spread over more directories are a rename or a format, not knowledge
+
+
+def code_areas(files: Iterable[str]) -> list[str]:
+    """The parts of a codebase a pull request changed: its files' directories, two telling names
+    deep ("backend/app/connectors/jira.py" -> "backend/app/connectors"), the most changed first.
+    Tests, docs and generated files count only when nothing else changed. A change spread over
+    more than WIDE of them, or only to files at the top, says nothing about who knows what."""
+
+    def where(path: str) -> str:
+        kept: list[str] = []
+        telling = 0
+        for part in path.split("/")[:-1]:
+            kept.append(part)
+            telling += part.casefold() not in LAYOUT
+            if telling == 2:
+                break
+        return "/".join(kept)
+
+    files = list(files)
+    aside = lambda f: bool(ASIDE & {p.casefold() for p in f.split("/")[:-1]})  # noqa: E731
+    counted = Counter(d for f in files if not aside(f) and (d := where(f)))
+    counted = counted or Counter(d for f in files if (d := where(f)))
+    if len(counted) > WIDE:
+        return []
+    return [d for d, _ in sorted(counted.items(), key=lambda kv: (-kv[1], kv[0]))][:MAX_PR_AREAS]
+
+
+def spoken(directory: str) -> str:
+    """A directory as someone would say it: "src/billing_api/invoices" -> "billing api invoices"."""
+    parts = [p for p in directory.split("/") if p.casefold() not in LAYOUT] or [directory]
+    return re.sub(r"[^a-z0-9]+", " ", " ".join(parts).casefold()).strip()
+
+
 @dataclass
 class Area:
     id: str
     name: str
-    kind: str  # component | work_item
+    kind: str  # component | work_item | code
     product_id: str
     aliases: set[str] = field(default_factory=set)
     deliveries: list[tuple[str, int, str]] = field(default_factory=list)  # person, ts, ref
@@ -83,9 +133,14 @@ class Area:
 
 
 def build_areas(
-    issues: list[dict], issue_people: list[dict], prs: list[dict], reviews: list[dict]
+    issues: list[dict],
+    issue_people: list[dict],
+    prs: list[dict],
+    reviews: list[dict],
+    code: bool = False,
 ) -> dict[str, Area]:
-    """Areas with their deliveries and discussion, from the area_* query rows."""
+    """Areas with their deliveries and discussion, from the area_* query rows. `code`: a team's
+    own pull requests, by the directories they changed (D152)."""
     areas: dict[str, Area] = {}
     names: dict[str, dict[str, str]] = defaultdict(dict)  # product -> component key -> name
     for i in issues:
@@ -122,6 +177,10 @@ def build_areas(
                     area.prs.add(r["ref_id"])
             else:
                 area.talk.append((r["person_id"], r["ts_ms"] or 0))
+
+    if code:
+        add_code_areas(areas, prs, reviews)
+        return areas
 
     by_id = {p["id"]: p for p in prs}
     fixing = {p["id"] for p in prs if p["fixes"]}
@@ -162,6 +221,35 @@ def build_areas(
         if aid:
             areas[aid].talk.append((r["person_id"], r["ts_ms"] or 0))
     return areas
+
+
+def add_code_areas(areas: dict[str, Area], prs: list[dict], reviews: list[dict]) -> None:
+    """Org mode's pull requests: each one a delivery, once merged, in every directory it changed;
+    its reviews, and an author whose change isn't in yet, talk there."""
+    repos: dict[str, set[str]] = defaultdict(set)
+    for p in prs:
+        if p.get("repo"):
+            repos[p["product_id"]].add(p["repo"])
+    pr_areas: dict[str, list[str]] = defaultdict(list)
+    for p in sorted({p["id"]: p for p in prs}.values(), key=lambda p: (p["ts_ms"] or 0, p["id"])):
+        repo = (p.get("repo") or "").rsplit("/", 1)[-1]
+        for d in p.get("paths") or []:
+            many = len(repos[p["product_id"]]) > 1
+            aid = f"area:{p['product_id']}:p:{slug(f'{repo}/{d}')}"
+            name = f"{repo}/{d}" if many else d
+            area = areas.setdefault(aid, Area(aid, name, "code", p["product_id"]))
+            area.aliases |= {spoken(d), d}
+            area.prs.add(p["id"])
+            pr_areas[p["id"]].append(aid)
+            if not p["author"]:
+                continue
+            if p.get("status") == "merged":
+                area.deliveries.append((p["author"], p["ts_ms"] or 0, p["id"]))
+            elif p.get("status") != "closed":
+                area.talk.append((p["author"], p["ts_ms"] or 0))
+    for r in reviews:
+        for aid in pr_areas.get(r["pr_id"], []):
+            areas[aid].talk.append((r["person_id"], r["ts_ms"] or 0))
 
 
 def knows(area: Area, now_ms: int) -> list[dict[str, Any]]:

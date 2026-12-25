@@ -50,13 +50,14 @@ def expertise(graph: str | None = None) -> dict:
 
     def read(name: str, key: str) -> list[dict]:
         rows = db.run_all(name, {}, cap=READ_LIMIT, graph=graph, timeout_ms=READ_TIMEOUT_MS)
-        return open_to_everyone(rows, key, graph) if org.active() else rows
+        return people_only(open_to_everyone(rows, key, graph), graph) if org.active() else rows
 
     areas = ex.build_areas(
         read("area_issues", "id"),
         read("area_issue_people", "source_id"),
         read("area_prs", "id"),
         read("area_reviews", "pr_id"),
+        code=org.active(),
     )
     found = db.run_all(
         "product_clock", {}, cap=READ_LIMIT, graph=graph, timeout_ms=READ_TIMEOUT_MS
@@ -144,6 +145,16 @@ def conversations(messages: list[dict]) -> list[dict]:
     return out
 
 
+def people_only(rows: list[dict], graph: str | None) -> list[dict]:
+    """Without what programs did (org.bots, D152): their rows go, and a pull request one of them
+    opened keeps its row (people reviewed it) with no author."""
+    from app import org
+
+    skip = org.bots(graph or "")
+    kept = [r for r in rows if r.get("person_id") not in skip]
+    return [r | {"author": None} if r.get("author") in skip else r for r in kept]
+
+
 def open_to_everyone(rows: list[dict], key: str, graph: str | None) -> list[dict]:
     """The rows whose item (`key`) the whole company may read (agent/access.py). Org mode's
     COLLAB is built from these only: a tie's counts carry no artifact id, so redaction can't
@@ -210,11 +221,12 @@ def collab(graph: str | None = None, min_w: float = COLLAB_MIN_W) -> dict:
         return db.run_all(name, {}, cap=READ_LIMIT, graph=graph, timeout_ms=READ_TIMEOUT_MS)
 
     if org.active():  # a team's own data: real conversations, open sources only (D127)
+        open_ = lambda name, key: people_only(open_to_everyone(read(name), key, graph), graph)  # noqa: E731
         pairs = collab_weights(
-            open_to_everyone(read("collab_meetings"), "meeting_id", graph),
-            conversations(open_to_everyone(read("collab_messages_org"), "message_id", graph)),
-            read("area_prs"),
-            open_to_everyone(read("area_reviews"), "pr_id", graph),
+            open_("collab_meetings", "meeting_id"),
+            conversations(open_("collab_messages_org", "message_id")),
+            people_only(read("area_prs"), graph),
+            open_("area_reviews", "pr_id"),
         )
     else:
         pairs = collab_weights(

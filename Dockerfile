@@ -22,7 +22,7 @@ RUN uv sync --project backend --frozen --no-dev
 COPY exports/ exports/
 COPY eval/results/ eval/results/
 COPY docs/schema_card.md docs/schema_card.md
-COPY connectors.yaml people.yaml ./
+COPY connectors.yaml people.yaml permissions.yaml ./
 COPY LICENSE NOTICE ./
 COPY --from=web /web/dist frontend/dist
 COPY --chmod=755 docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh

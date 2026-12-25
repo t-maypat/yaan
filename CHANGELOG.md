@@ -4,6 +4,50 @@ What changed between versions, newest first. Yaan is 0.x: settings and the graph
 
 ## Unreleased
 
+### What a full review found (December, Phase 25)
+
+A review of the whole project in December listed 31 findings. These are the fixes.
+
+#### Security
+- **Behind a sign-in proxy, anyone signed in could be anyone.** With `YAAN_AUTH=header`, Yaan read the browser's own `X-Forwarded-Email` before the address oauth2-proxy vouched for. Only the identity that came with the proxy's proof counts now. The bundled oauth2-proxy goes from 7.6.0 to 7.15.6 (known sign-in bypasses in between). **If you run the `sso` profile, update now.**
+- Someone taken out of `people.yaml` kept their access until their token expired, up to 90 days. They lose it at once.
+- An issue first reported in a private channel showed that report's words to people who couldn't read it, and the evidence graph under an answer wasn't filtered. Both are.
+- Slack guests and people from other companies were answered like staff. A channel they can read is answered from its own messages only, and their direct messages aren't answered.
+- `yaan erase` of someone who had written nothing stopped with an error before their sign-in tokens were revoked. Tokens go first now.
+- Org mode refuses to start with sign-in off (`YAAN_AUTH=none`).
+- `permissions.yaml` wasn't in the Docker image, so the demo's private channels were open there.
+
+#### Fixed
+- **Tickets.** A ticket closed by anyone but its assignee stayed open in Yaan, with a conflict alert; a renamed ticket became two; two tickets with one title were one; a new assignee never came in; Linear's reopened issues stayed resolved. What Jira or Linear records is a fact now, and a ticket is known by its key: "OPS-101 is fixed" in chat is about it, and what the tracker says is shown beside what the team says.
+- **Pull requests** were dated as merged at their last review. The time, and who did it, come from GitHub and GitLab.
+- **Long lists.** Past 200 issues or pull requests, answers were built from the oldest 200. They are built from the newest that match, and every match is counted.
+- **Customers.** `customer_pattern` led nowhere, so a team had no customers. The names its tracker gives are customers now, for Jira and Linear.
+- **The worker.** An old ticket with a new comment was read again every 30 seconds for an hour; `backfill` reached only the first repository or project; a crash of FalkorDB lost what arrived since its last save; a refused Slack card posted all the others again; a long first read looked like a dead worker; replaying dead letters from the Admin page never worked.
+- **Who knows what.** In org mode every pull request was an area of its own, with its author its only expert. Areas are the parts of the code people changed, and programs (`[bot]` accounts) are nobody's expert.
+- **Meetings.** Google Meet and Zoom transcripts were refused. They come in, for the people who were there. (Google's and Zoom's access tokens still last about an hour.)
+- **Backups.** Restoring one brought back everything forgotten or erased since. It is forgotten again, and `yaan forget` names the backups that still hold it.
+- **Admin page:** dead letters had no reason, and what you had just done didn't show.
+- Notion text inside toggles, columns, tables and nested lists; Notion people by name and email; a vague "the login bug is fixed" no longer closes one of four login tickets; approvals are no longer limited to six a minute; a link inside a generated query was taken for a comment.
+
+#### Published
+- Two evaluation results from October that had been left out: a fairer baseline (plain RAG that is also given the customer and people directory: 17.6 on held-out, so Yaan's lead is 46 points, not 54), and how far the live path a team runs agrees with the batch path the scores come from (83% of final states on one product). [eval/report.md](eval/report.md) §3b and §3e.
+
+#### Added
+- `yaan connectors check`, and the same once a day in the worker: the state of every ticket and pull request changed lately, in Jira, Linear, GitHub and GitLab, against Yaan's. Differences show on the Admin page, `/health` and `/metrics`. `yaan connectors backfill --again` reads a window again in full.
+- A first page that says what to do while there is nothing to ask about, and what the worker is reading. Who is signed in, with a way to sign out.
+- `people_rankings: off` in `people.yaml`: Yaan then never orders people by counts. `bot: true` marks a program's account.
+- Dependabot, for the Python and web packages, the images and the CI actions.
+
+#### Changed
+- A heading, or a line ending in a colon, needs a citation when nothing cited stands under it. In org mode its names, numbers and ids must also be found in what stands under it.
+- The questions of an MCP client take the same answer slots and overall limit as the web page's. In org mode a question that reads many long lists is answered from what fits, where it used to end in an error after its first turns were paid for.
+
+#### Upgrading
+- **Read your tickets and pull requests again once**, so old ones get their key, their real dates and the code they changed: `./yaan connectors backfill --days 365` prices it, `--yes` does it. Tickets, pull requests and their changes cost nothing; only comments are read by the model. An issue that came from a ticket gets a new id (`iss:<product>:jira-OPS-101`), so an open alert about the old one is withdrawn.
+- Org mode with `YAAN_AUTH=none` no longer starts: set `token` or `header`.
+- The first fold after upgrading matches every issue again; with years of history it can take minutes.
+- Scrapers: `yaan_truth_compared` and `yaan_truth_mismatches` are new.
+
 ### Operating Yaan (Phase 22)
 
 #### Added

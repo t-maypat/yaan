@@ -36,6 +36,8 @@ READ_PROCEDURES = (
 )
 STRING = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"")
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
+# strings and quoted names first, so the // of a link in one isn't taken for a comment (D153)
+STRING_OR_COMMENT = re.compile(rf"(?P<keep>{STRING.pattern}|`[^`]*`)|{COMMENT.pattern}", re.S)
 UNBOUNDED = re.compile(r"\*\s*\]|\*\s*\d*\s*\.\.\s*\]")
 HOPS = re.compile(r"\*\s*\d*\s*\.\.\s*(\d+)\s*\]|\*\s*(\d+)\s*\]")
 FINAL_LIMIT = re.compile(r"\bLIMIT\s+(\d+)\s*$", re.I)
@@ -55,7 +57,7 @@ def schema_card() -> str:
 
 def check(cypher: str) -> str:
     """The statement to run (with LIMIT added if missing), or Refused with the reason."""
-    text = COMMENT.sub(" ", cypher).strip().rstrip(";").strip()
+    text = STRING_OR_COMMENT.sub(lambda m: m["keep"] or " ", cypher).strip().rstrip(";").strip()
     if not text:
         raise Refused("empty query")
     bare = STRING.sub("''", text)  # keywords inside string literals don't count

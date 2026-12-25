@@ -100,6 +100,50 @@ def test_a_page_becomes_a_doc_its_share_and_its_review(conn):
     assert conn.fetch(notion.ms("2027-03-12T00:00:00.000Z")) == []  # nothing changed since
 
 
+def test_text_inside_other_blocks_and_real_names_are_read(conn, monkeypatch):
+    """D153: a spec written in toggles, columns and tables came in nearly empty, and everyone in
+    Notion was "Notion user 1f3a…", apart from the same person in Slack."""
+    cell = lambda t: [{"plain_text": t}]  # noqa: E731
+    nested = {
+        PAGE: [
+            {"id": "t", "type": "toggle", "toggle": {"rich_text": cell("Limits")},
+             "has_children": True},
+            {"id": "c", "type": "column_list", "column_list": {}, "has_children": True},
+            {"id": "p", "type": "child_page", "child_page": {"title": "Other"},
+             "has_children": True},
+        ],
+        "t": [para("At most 5,000 rows."), {"id": "tb", "type": "table", "table": {},
+                                             "has_children": True}],
+        "tb": [{"id": "r", "type": "table_row",
+                "table_row": {"cells": [cell("p99"), cell("8 s")]}}],
+        "c": [{"id": "c1", "type": "column", "column": {}, "has_children": True}],
+        "c1": [para("In a column.")],
+    }  # fmt: skip
+    calls = []
+    real = conn._req
+
+    def req(method, path, **kw):
+        calls.append(path)
+        if path.startswith("/v1/users/"):
+            return {"name": "Fiona Davis", "person": {"email": "fiona@acme.example"}}
+        block = path.removeprefix("/v1/blocks/").removesuffix("/children")
+        if block in nested:
+            return {"results": nested[block], "has_more": False}
+        return real(method, path, **kw)
+
+    monkeypatch.setattr(conn, "_req", req)
+    monkeypatch.setattr(notion.org, "active", lambda: True)
+    met = {}
+    monkeypatch.setattr(
+        notion.org, "person_id", lambda s, a, n=None, e=None: met.setdefault((a, n, e), "eid_x")
+    )
+    conn.maps = Maps(product="W", default_person=None, sources={"notion": {"channel": "ch-1"}})
+    doc = conn.fetch(0)[0].artifact
+    assert doc.text == "Limits\nAt most 5,000 rows.\np99 | 8 s\nIn a column."
+    assert set(met) == {("u-me", "Fiona Davis", "fiona@acme.example")}
+    assert calls.count("/v1/users/u-me") == 1 and "/v1/blocks/p/children" not in calls
+
+
 def test_corrections_go_on_the_page(conn):
     ref = conn.post(
         {"id": "a1", "kind": "doc_fix", "target_id": conn.doc_id(PAGE), "draft": "Fix it."}

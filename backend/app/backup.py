@@ -23,7 +23,8 @@ member's sha256 and the FalkorDB tag (a DUMP payload restores only on the encodi
 it), refuses to replace a graph or files that exist (or to run beside a live worker) unless
 told `force`, RESTOREs the graph as the admin, gives back the lock the backup held, and writes
 the files. Config files are written only where none exists (a mounted, read-only people.yaml
-is the operator's); a differing one is reported.
+is the operator's); a differing one is reported. Last, it forgets again whatever was forgotten
+since the backup was made (forget.replay, D153).
 
 DUMP is one Redis command: the server answers nothing else while it serialises (~1 s per
 37 MB measured, D075). Fine to ~1 GB; beyond, schedule it off-hours (22.6 sizes it).
@@ -296,6 +297,9 @@ def restore(
                 config[target.name] = "written"
             else:
                 config[target.name] = "same" if target.read_bytes() == body else "differs: kept"
+    from app import forget
+
+    again = {} if as_graph else forget.replay(graph)  # what was forgotten since it was made
     return {
         "source": str(source),
         "graph": graph,
@@ -304,6 +308,7 @@ def restore(
         "files_written": written,
         "config": config,
         "made": manifest["created_utc"],
+        **({"forgotten_again": again} if again else {}),
     }
 
 

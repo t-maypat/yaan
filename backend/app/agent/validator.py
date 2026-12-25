@@ -130,15 +130,77 @@ def needs_citation(unit: str) -> bool:
     return bool(re.search(r"\w", text))
 
 
+def stands_alone(unit: str, lines: list[str], i: int, valid: set[int]) -> bool:
+    """A heading or a list intro ("Two bugs came back:") with nothing cited under it. It needs
+    no citation of its own because what follows carries one; when nothing does, it is a
+    statement like any other, and it was the one way to say something with no quote (D153). None
+    of the 170 intros in the development runs' raw answers stands alone."""
+    text = BULLET.sub("", MARKER.sub("", unit)).strip()
+    if not re.search(r"\w", text) or {int(m) for m in MARKER.findall(unit)} & valid:
+        return False
+    for line in lines[i + 1 :]:
+        if {int(m) for m in MARKER.findall(line)} & valid:
+            return False
+        if line.lstrip().startswith("#"):
+            return True
+    return True
+
+
+INTRO_WORDS = 3  # "Their suggestions were:" states nothing; more content words than this may
+
+
+def unbacked(
+    unit: str,
+    below: list[str],
+    cites: list[dict[str, Any]],
+    texts: dict[str, list[str]],
+    facts: dict[str, set[str]],
+    related: dict[str, set[str]],
+) -> str | None:
+    """Why what stands under a heading or an intro doesn't carry it, or None (D153). Its ids and
+    numbers must be there (or be the number of cited lines), and so must one of its words, in the
+    lines, their quotes or the records they cite: "## Dana leaked the key" over a cited line
+    about a merge said something nobody had said."""
+    claim = BULLET.sub("", MARKER.sub("", unit))
+    lines = " ".join(MARKER.sub("", x) for x in below)
+    near = {c["artifact_id"] for c in cites}
+    near |= {r for a in near for r in related.get(a, ())}
+    record = " ".join([*(f for a in near for f in facts.get(a, ())),
+                       *(t for a in near for t in texts.get(a, []))])  # fmt: skip
+    under = " ".join([lines, *(c["quote"] for c in cites), record])
+    said = words(claim)
+    if len(said) >= INTRO_WORDS and not said & words(under) and not idents(claim) & idents(under):
+        return "nothing cited under it speaks of this"
+    for ident in sorted(idents(claim)):
+        if not in_record(ident, [under], set()) and ident not in idents(under):
+            return f"{ident} is in nothing cited under it"
+    count = str(sum(bool(MARKER.search(x)) for x in below))
+    if missing := sorted(numbers(IDENT.sub(" ", claim)) - numbers(under) - {count}):
+        return f"the number {missing[0]} is in nothing cited under it"
+    return None
+
+
+def lines_under(lines: list[str], i: int) -> list[str]:
+    """The lines a heading or an intro stands over: up to the next heading."""
+    out = []
+    for line in lines[i + 1 :]:
+        if line.lstrip().startswith("#"):
+            break
+        out.append(line)
+    return out
+
+
 def check(
     answer: dict[str, Any],
     seen: set[str],
     texts: dict[str, list[str]],
     facts: dict[str, set[str]] | None = None,
     related: dict[str, set[str]] | None = None,
+    strict: bool = False,
 ) -> Report:
     """Validate an answer against what tools returned (`seen`), the artifacts' texts, their
-    tool records (`facts`) and the artifacts nested with them in one tool row (`related`)."""
+    tool records (`facts`) and the artifacts nested with them in one tool row (`related`).
+    `strict` (org mode, D153): a heading or an intro is held to what stands under it too."""
     report = Report()
     if answer["abstain"]:
         return report
@@ -178,6 +240,16 @@ def check(
                 missing = ", ".join(f"[{n}]" for n in sorted(markers - numbers))
                 report.problems.append(f"{missing} has no entry in citations: {unit[:120]!r}")
             if not needs_citation(unit):
+                if stands_alone(unit, lines, i, valid):
+                    report.uncited.append(unit)
+                    report.problems.append(f"nothing cited stands under: {unit[:160]!r}")
+                elif strict and re.search(r"\w", BULLET.sub("", MARKER.sub("", unit))):
+                    below = lines_under(lines, i)
+                    ns = markers | {int(m) for x in below for m in MARKER.findall(x)}
+                    cites = [by_n[n] for n in sorted(ns & valid)]
+                    if why := unbacked(unit, below, cites, texts, facts, related):
+                        report.uncited.append(unit)
+                        report.problems.append(f"{why}: {unit[:160]!r}")
                 continue
             if not markers & valid:
                 if not cited_children(lines, i, valid):
@@ -349,9 +421,11 @@ def clean(answer: dict[str, Any], report: Report) -> tuple[dict[str, Any], list[
         backed = cited_children(lines, i, valid)
         for unit in units(line):
             markers = {int(m) for m in MARKER.findall(unit)}
-            if needs_citation(unit) and (
-                (not markers & valid and not backed) or unit in report.unsupported
-            ):
+            if needs_citation(unit):
+                drop = (not markers & valid and not backed) or unit in report.unsupported
+            else:
+                drop = unit in report.uncited
+            if drop:
                 dropped.append(unit)
                 continue
             kept.append(MARKER.sub(lambda m: m.group(0) if int(m.group(1)) in valid else "", unit))

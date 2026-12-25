@@ -7,6 +7,7 @@ collide, tie, share descriptions and fall through every step of the matcher."""
 import random
 from collections import defaultdict
 
+import pytest
 from rapidfuzz import fuzz
 
 from app.ingest import resolve
@@ -107,12 +108,30 @@ def history(rnd: random.Random, n: int, start: int = 0) -> list[dict]:
     return out
 
 
+def with_tickets(rnd: random.Random, found: list[dict]) -> list[dict]:
+    """A tracker's events among them, and chat that names tickets by key (D148)."""
+    key = lambda: f"OPS-{rnd.randint(1, 9)}"  # noqa: E731
+    out = []
+    for e in found:
+        roll = rnd.random()
+        if roll < 0.3:
+            k = key()
+            e = e | {"ticket": f"jira:{k}", "issue": e["issue"] or "login", "channel": "bug-a"}
+        elif roll < 0.5:
+            e = e | {"quote": f"{e['quote']} {key()} {rnd.choice(['', key()])}"}
+        elif roll < 0.6:
+            e = e | {"issue": f"{key()} {e['issue']}"}
+        out.append(e)
+    return out
+
+
 def outcome(res: resolve.Resolution):
     events = sorted(
         (e["id"], e.get("issue_id"), e.get("issue_how")) for e in res.events if e.get("id")
     )
     issues = sorted(
-        (i.id, i.title, i.channel, i.first_ms, i.description, i.assignee, tuple(sorted(i.aliases)))
+        (i.id, i.title, i.channel, i.first_ms, i.description, i.assignee, i.ticket or "",
+         tuple(sorted(i.aliases)))
         for i in res.issues.values()
     )
     unresolved = sorted((u["id"], u["why"]) for u in res.unresolved)
@@ -133,22 +152,26 @@ def kept(state: dict, res: resolve.Resolution) -> dict:
     return state
 
 
-def test_a_pass_that_reuses_stored_results_equals_a_full_pass():
+@pytest.mark.parametrize("kind", ["chat", "tickets", "tickets, strict"])  # strict: org mode
+def test_a_pass_that_reuses_stored_results_equals_a_full_pass(kind):
+    strict = kind.endswith("strict")
     for seed in range(60):
         rnd = random.Random(1000 + seed)
-        now = history(rnd, 150)
-        state = kept({}, resolve.resolve(now, {}))
+        more = (lambda found: found) if kind == "chat" else lambda f, r=rnd: with_tickets(r, f)
+        now = more(history(rnd, 150))
+        state = kept({}, resolve.resolve(now, {}, strict=strict))
         for step in range(4):
             retracted = rnd.sample(now, rnd.randint(0, 6))  # their results stay on the node
             forgotten = rnd.sample([e for e in now if e not in retracted], rnd.randint(0, 2))
-            late = history(rnd, rnd.randint(0, 8), start=10_000 * (step + 1) + seed)
+            late = more(history(rnd, rnd.randint(0, 8), start=10_000 * (step + 1) + seed))
             out = {e["id"] for e in retracted + forgotten}
             now = [e for e in now if e["id"] not in out] + late
             # forget retracts an event and blanks its words (D125): it can't say what it made
             blanked = [e | {"issue": None, "quote": ""} for e in forgotten]
             prior = resolve.Prior(state, gone=[e for e in retracted + blanked if e["id"] in state])
-            again = resolve.resolve(now, {}, prior)
-            assert outcome(again) == outcome(resolve.resolve(now, {})), (seed, step)
+            again = resolve.resolve(now, {}, prior, strict)
+            full = resolve.resolve(now, {}, strict=strict)
+            assert outcome(again) == outcome(full), (seed, step)
             state = kept(prior.results, again)
 
 

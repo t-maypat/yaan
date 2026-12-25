@@ -10,6 +10,8 @@ deterministic events, so no LLM reads them (the live path still checks every quo
   workflow and language (D128); the English status names are the fallback when the categories
   can't be read;
 - a comment -> a message the extractor reads like any other ("it broke again").
+Every event carries its ticket's key, which is the issue's identity: a title may be shared, and
+may change (D148). Jira decided who may move a ticket, so its changes are facts, not claims.
 Org mode (D128): a ticket names a customer only by the `customer_pattern` connectors.yaml gives
 (HERB's CUST-dddd is the demo's), and `issue_types` (e.g. [Bug, Incident]) limits which tickets
 are issues; the others come in as plain messages, with no status events.
@@ -25,7 +27,7 @@ from typing import Any
 import httpx
 
 from app import db, org
-from app.connectors import base, render
+from app.connectors import base, render, truth
 from app.connectors.base import ConnectorError, Item, Maps
 from app.ingest.normalize import Artifact
 
@@ -42,7 +44,6 @@ DISMISSED = {
     "invalid",
     "duplicate",
 }
-CUSTOMER = re.compile(r"\bCUST-\d{4}\b")
 PR_URL = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+")
 
 
@@ -97,6 +98,12 @@ def change_kind(
     return None
 
 
+def done_now(fields: dict[str, Any]) -> bool | None:
+    """Whether a ticket's status is in Jira's "done" category; None when Jira doesn't say."""
+    key = ((fields.get("status") or {}).get("statusCategory") or {}).get("key")
+    return key == "done" if key else None
+
+
 class JiraConnector:
     name = "jira"
     reads = ("tickets", "status changes", "comments")  # the README's table says this (D128)
@@ -117,6 +124,7 @@ class JiraConnector:
         self.channel = self.maps.source("jira").get("channel")
         self._own: str | None = None
         self._done: dict[str, bool] | None = None  # status id -> in the "done" category
+        self.kept = base.Kept()  # the window overlaps by an hour: most of it is unchanged
         self.http = client or httpx.Client(
             base_url=base_url.rstrip("/"),
             auth=(email, token),
@@ -202,17 +210,55 @@ class JiraConnector:
             params = {
                 "jql": jql + " ORDER BY created ASC",
                 "fields": "summary,description,status,assignee,reporter,components,created,"
-                "updated,issuetype",
+                "updated,issuetype,resolution",
                 "maxResults": 50,
             }
             if token:
                 params["nextPageToken"] = token
             page = self._req("GET", "/rest/api/3/search/jql", params=params)
             for issue in page.get("issues", []):
-                items.extend(self.normalize(issue, channel_name))
+                items += self.kept.get(
+                    issue["key"],
+                    issue["fields"].get("updated"),
+                    lambda issue=issue: self.normalize(issue, channel_name),
+                )
             token = page.get("nextPageToken")
             if page.get("isLast", True) or not token:
+                self.kept.done()
                 return items
+
+    def states(self, since_ms: int) -> list[truth.State]:
+        """Every tracked ticket changed since then and whether it is done, from the list alone:
+        what the daily check compares the graph with (D154)."""
+        minutes = int((time.time() * 1000 - since_ms) / 60000)
+        out, token = [], None
+        while True:
+            params = {
+                "jql": f'project = {self.project} AND updated >= "-{minutes}m"',
+                "fields": "status,issuetype,created,updated",
+                "maxResults": 100,
+                **({"nextPageToken": token} if token else {}),
+            }
+            page = self._req("GET", "/rest/api/3/search/jql", params=params)
+            for issue in page.get("issues", []):
+                f = issue["fields"]
+                if not self.is_issue(f):
+                    continue
+                status = f.get("status") or {}
+                done = done_now(f)
+                if done is None:  # Jira gave no category: the name decides, as for a change
+                    done = (status.get("name") or "").strip().lower() in DONE | DISMISSED
+                out.append(
+                    truth.State(
+                        f"jira:{issue['key']}",
+                        "done" if done else "open",
+                        ms(f["created"]),
+                        ms(f["updated"]),
+                    )
+                )
+            token = page.get("nextPageToken")
+            if page.get("isLast", True) or not token:
+                return out
 
     def done_statuses(self) -> dict[str, bool]:
         """Status id -> whether it is in Jira's "done" category, read once (D128). Empty when
@@ -228,14 +274,6 @@ class JiraConnector:
                 if isinstance(st, dict) and "id" in st
             }
         return self._done
-
-    def customer_pattern(self) -> re.Pattern[str] | None:
-        """How a ticket names a customer: connectors.yaml's `customer_pattern`, else HERB's
-        CUST-dddd in the demo and none in org mode (D128)."""
-        given = self.maps.source("jira").get("customer_pattern")
-        if given:
-            return re.compile(str(given))
-        return CUSTOMER if base.is_demo() else None
 
     def is_issue(self, fields: dict[str, Any]) -> bool:
         """Whether a ticket is an issue Yaan tracks (connectors.yaml `issue_types`; all by
@@ -296,10 +334,10 @@ class JiraConnector:
             else None
         )
         component = (f.get("components") or [{}])[0].get("name") if f.get("components") else None
-        pattern = self.customer_pattern()
-        customers = pattern.findall(description) if pattern else []
+        customers = self.maps.customers("jira", f"{title}\n{description}")
         tracked = self.is_issue(f)
         created = ms(f["created"])
+        ticket = f"jira:{key}"
         head = f"Jira {key} '{title}'" + (f" (component: {component})" if component else "")
         text = (
             f"{description}\n{head} reported"
@@ -316,11 +354,14 @@ class JiraConnector:
                 reporter,
                 issue=title,
                 component=component,
-                customer=", ".join(customers) or None,
+                customer="; ".join(customers) or None,
                 person=assignee,
+                ticket=ticket,
             )
         ]
-        items = [Item(a, updated_ms=created, events=events if tracked else [])]
+        # its version is the ticket's last change, so a new title, assignee or component comes in
+        version = max(created, ms(f.get("updated") or f["created"]))
+        items = [Item(a, updated_ms=version, events=events if tracked else [])]
         comments = self._paged(f"/rest/api/3/issue/{key}/comment")
         # PR links the ticket itself gives, in time order: a resolution names the latest one
         mentions = [(created, u) for u in PR_URL.findall(description)]
@@ -328,6 +369,7 @@ class JiraConnector:
             mentions += [(ms(c["created"]), u) for u in PR_URL.findall(adf_text(c.get("body")))]
         mentions.sort()
         done = self.done_statuses()
+        settled, last = False, created  # what the changes below say, and when the last one was
         for h in self._paged(f"/rest/api/3/issue/{key}/changelog") if tracked else []:
             changes = h.get("items") or []
             resolution = next(
@@ -350,6 +392,7 @@ class JiraConnector:
                     by.get("accountId"), name=by.get("displayName"), email=by.get("emailAddress")
                 )
                 stamp = ms(h["created"])
+                settled, last = kind != "issue_reopened", max(last, stamp)
                 named = [u for t, u in mentions if t <= stamp]
                 fix = named[-1:] if kind == "issue_resolved" else []
                 line = (
@@ -359,9 +402,23 @@ class JiraConnector:
                 body = f"{base.tag()}{line} by @{who}" + (f", fixed by {fix[0]}." if fix else ".")
                 b = self._artifact(key, f"change-{h['id']}", stamp, who, body, channel_name)
                 event = base.structured_event(
-                    kind, b, line, who, issue=title, pr=fix[0] if fix else None
+                    kind, b, line, who, issue=title, pr=fix[0] if fix else None, ticket=ticket
                 )
                 items.append(Item(b, updated_ms=stamp, events=[event]))
+        now = done_now(f)
+        if tracked and now is not None and now != settled:
+            # no change says so: filed or imported as done, or its status changed category (D154)
+            words = {(f["status"].get("name") or "").lower()}
+            words.add(((f.get("resolution") or {}).get("name") or "").lower())
+            kind = "issue_dismissed" if words & DISMISSED else "issue_resolved"
+            line = f"Jira {key} '{title}' is {f['status'].get('name')}"
+            b = self._artifact(
+                key, "state", last + 1, reporter, f"{base.tag()}{line}.", channel_name
+            )
+            event = base.structured_event(
+                kind if now else "issue_reopened", b, line, reporter, issue=title, ticket=ticket
+            )
+            items.append(Item(b, updated_ms=last + 1, events=[event]))
         for c in comments:
             body = adf_text(c.get("body")).strip()
             by = c.get("author") or {}

@@ -7,7 +7,7 @@ import time
 import httpx
 import pytest
 
-from app import db, forget
+from app import db, forget, obs, org, retention
 from app.connectors import base, runner
 from app.connectors.base import Item, Maps
 from app.ingest.normalize import Artifact
@@ -61,6 +61,18 @@ def test_who_an_item_is_by_label_then_map_then_default():
     assert MAPS.person("jira", None) == "eid_a1"
 
 
+def test_who_a_ticket_is_for_is_what_connectors_yaml_says(monkeypatch):
+    """D149: a pattern's first group is the name, tidied, each once. Without a pattern a team
+    has no customers: nothing is guessed. The demo's are HERB's ids."""
+    text = "Customer: Hooli Inc.\nCustomer: Acme, Ltd\nAlso: CUST-0003.\nCustomer: Hooli Inc."
+    by_line = {"customer_pattern": r"Customer: ([^\n]+)"}
+    maps = Maps(product="W", default_person=None, sources={"jira": by_line})
+    assert maps.customers("jira", text) == ["Hooli Inc", "Acme, Ltd"]
+    assert maps.customers("linear", text) == ["CUST-0003"]  # no pattern there: the demo's
+    monkeypatch.setattr(base, "is_demo", lambda: False)
+    assert maps.customers("linear", text) == []
+
+
 def test_synthetic_ids_have_the_live_paths_rule5_shape():
     assert base.synthetic_id("pr", "github", "acme/demo#12") == "pr:synthetic-github-acme-demo-12"
     live.check_synthetic(base.synthetic_id("msg", "slack", "C1/170.5"))
@@ -85,7 +97,8 @@ def offline(tmp_path, monkeypatch):
     """A sync round with no database: state in tmp_path, nothing present in the graph,
     nothing to deliver, dead letters collected in a list."""
     monkeypatch.setattr(live, "live_dir", lambda graph: tmp_path / graph)
-    monkeypatch.setattr(live, "present_ids", lambda graph, ids: set())
+    monkeypatch.setattr(live, "versions", lambda graph, ids: {})
+    monkeypatch.setattr(live, "mark_versions", lambda found, graph: None)
     monkeypatch.setattr(forget, "blocked", lambda artifacts, graph: {})  # nothing forgotten
     monkeypatch.setattr(runner, "fold_times", lambda products, graph: {})
     monkeypatch.setattr(runner, "deliver", lambda connectors, graph: ([], []))
@@ -245,8 +258,146 @@ def test_seen_versions_are_kept_a_day_behind_the_cursor_and_state_writes_are_ato
     day = runner.KEEP_SEEN_MS
     fake = Fake("slack", [Item(msg(1), updated_ms=10), Item(msg(2), updated_ms=10 + 2 * day)])
     runner.sync([fake], "lore_demo")
+    # both, while the source still returns both (D150); then only what is near the cursor
+    assert set(runner.load_state("lore_demo")["slack"]["seen"]) == {msg(1).id, msg(2).id}
+    runner.sync([fake], "lore_demo")
     assert set(runner.load_state("lore_demo")["slack"]["seen"]) == {msg(2).id}
     assert [p.name for p in (tmp_path / "lore_demo").iterdir()] == [runner.STATE]
+
+
+def test_what_the_graph_holds_at_a_version_is_not_read_again(offline, monkeypatch):
+    """D150: the graph says what is in. With connectors.json lost, or a backfill going back over
+    a year, an item already there at its version costs nothing; a newer one replaces it."""
+    calls = []
+
+    def ingest(a, graph, events=None, replace=False):
+        calls.append((a.id, replace))
+        return answers(a, graph)
+
+    monkeypatch.setattr(live, "ingest_artifact", ingest)
+    monkeypatch.setattr(live, "versions", lambda graph, ids: {msg(1).id: 10, msg(2).id: 5})
+    marked = {}
+    monkeypatch.setattr(live, "mark_versions", lambda found, graph: marked.update(found))
+    fake = Fake("slack", [Item(msg(1), 10), Item(msg(2), 11), Item(msg(3), 12)])
+    runner.sync([fake], "lore_demo")
+    assert calls == [(msg(2).id, True), (msg(3).id, False)]
+    assert marked == {msg(2).id: 11, msg(3).id: 12}
+    assert runner.load_state("lore_demo")["slack"]["since_ms"] == 12
+
+
+def test_a_round_stopped_halfway_keeps_what_is_in_and_loses_nothing(offline, monkeypatch):
+    """A big first read is saved batch by batch: what is in stays known, but the cursor waits
+    until every item had its turn, or the source would never return the rest."""
+    monkeypatch.setattr(runner, "MAX_BATCH", 2)
+    fake = Fake("slack", [Item(msg(1), 90), Item(msg(2), 20), Item(msg(3), 30)])
+
+    def ingest_batch(items, graph, workers=1):
+        if any(a.id == msg(3).id for a, _, _ in items):
+            raise KeyboardInterrupt  # the container is stopped
+        return [answers(a, graph) for a, _, _ in items]
+
+    monkeypatch.setattr(live, "ingest_batch", ingest_batch)
+    with pytest.raises(KeyboardInterrupt):
+        runner.sync([fake], "lore_demo")
+    state = runner.load_state("lore_demo")["slack"]
+    assert set(state["seen"]) == {msg(1).id, msg(2).id} and state["since_ms"] == 0
+    monkeypatch.setattr(live, "ingest_batch", one_by_one)
+    monkeypatch.setattr(live, "ingest_artifact", answers)
+    report = runner.sync([fake], "lore_demo")
+    assert [r["id"] for r in report["ingested"]] == [msg(3).id]
+    assert runner.load_state("lore_demo")["slack"]["since_ms"] == 90
+
+
+def test_a_graph_from_before_the_cursor_is_read_again_from_where_it_was(offline, monkeypatch):
+    """D150: FalkorDB crashed and came back from its last save, a minute older than
+    connectors.json. Everything after that save was gone for good."""
+    monkeypatch.setattr(org, "active", lambda: True)
+    monkeypatch.setattr(runner, "prepare", lambda graph, connectors=None: {})
+    monkeypatch.setattr(retention, "run_if_due", lambda graph: None)
+    monkeypatch.setattr(live, "demo_graph", lambda graph: graph)
+    monkeypatch.setattr(live, "ingest_artifact", answers)
+    jobs, writes = {}, []
+
+    def run(name, params, **k):
+        if name == "mark_job":
+            writes.append(params["done_ms"])
+            jobs[params["id"]] = params["done_ms"]
+        found = [{"done_ms": jobs[params["id"]]}] if params["id"] in jobs else []
+        return type("R", (), {"rows": found})
+
+    monkeypatch.setattr(db, "run", run)
+    fake = Fake("slack", [Item(msg(1), 10), Item(msg(2), 20)])
+    runner.sync([fake], "acme")
+    assert jobs == {"cursor:slack": 20}
+    for _ in range(3):  # nothing new: nothing written, so an idle graph isn't saved again
+        assert runner.sync([fake], "acme")["ingested"] == []
+    assert writes == [20]
+    fake.items.append(Item(msg(3), 30))
+    runner.sync([fake], "acme")
+    jobs["cursor:slack"] = 20  # the crash: item 3 and the cursor's last write are gone
+    monkeypatch.setattr(live, "versions", lambda graph, ids: {msg(1).id: 10, msg(2).id: 20})
+    report = runner.sync([fake], "acme")
+    assert [r["id"] for r in report["ingested"]] == [msg(3).id] and report["rewound"]
+    assert runner.sync([fake], "acme")["rewound"] == []
+    jobs.clear()  # a graph restored from before any of it
+    monkeypatch.setattr(live, "versions", lambda graph, ids: {})
+    assert len(runner.sync([fake], "acme")["ingested"]) == 3
+
+
+def test_each_alert_gets_one_card_even_when_slack_refuses_one(offline, monkeypatch):
+    """D150: remembered only after the last card, one refusal posted every other card again,
+    every 30 seconds."""
+    found = [{"id": f"alert:{n}", "artifact_id": msg(n).id, "ts_ms": n} for n in range(1, 5)]
+    monkeypatch.setattr(base, "public_alert", lambda alert, graph: alert)
+    posted, refuse = [], {"alert:3"}
+
+    class Bot:
+        def post_card(self, alert):
+            if alert["id"] in refuse:
+                raise RuntimeError("channel_not_found")
+            posted.append(alert["id"])
+            return "1.0"
+
+    said = []
+    why = runner.post_cards(found, Bot(), "lore_demo", said.append)
+    assert posted == ["alert:1", "alert:2"] and "alert:3" in why and "channel_not_found" in why
+    refuse.clear()
+    assert runner.post_cards(found, Bot(), "lore_demo", said.append) is None
+    assert posted == ["alert:1", "alert:2", "alert:3", "alert:4"]
+    assert runner.post_cards(found, Bot(), "lore_demo", said.append) is None and len(posted) == 4
+
+
+def test_a_first_read_of_old_history_posts_no_old_cards(offline, monkeypatch):
+    monkeypatch.setattr(org, "active", lambda: True)
+    monkeypatch.setattr(base, "public_alert", lambda alert, graph: alert)
+    now, day = int(time.time() * 1000), 86_400_000
+    aid = base.synthetic_id("msg", "slack", "C1-1")
+    found = [{"id": f"alert:{n}", "artifact_id": aid, "ts_ms": now - n * day} for n in (1, 20, 30)]
+    posted, said = [], []
+    bot = type("Bot", (), {"post_card": lambda self, alert: posted.append(alert["id"])})()
+    runner.post_cards(found, bot, "acme", said.append)
+    assert posted == ["alert:1"] and "2 alert(s) about earlier changes" in said[-1]
+    runner.post_cards(found, bot, "acme", said.append)
+    assert posted == ["alert:1"]
+    undated = {"id": "alert:x", "artifact_id": aid, "ts_ms": None}  # not known to be old: posted
+    runner.post_cards([undated], bot, "acme", said.append)
+    assert posted == ["alert:1", "alert:x"]
+
+
+def test_a_long_round_shows_that_the_worker_is_alive(offline, monkeypatch):
+    """D150: the heartbeat was written after each round, so a first read of an hour looked like
+    a worker that died, and the container was marked unhealthy."""
+    monkeypatch.setattr(obs, "on_progress", runner.working("lore_demo"))
+    obs.progress("jira: 400 of 3000 items")
+    beat = runner.worker_health("lore_demo")
+    assert (beat["status"], beat["working"]) == ("ok", "jira: 400 of 3000 items")
+    at = beat["last_round_ms"]
+    obs.progress("jira: 401 of 3000 items")  # at most every few seconds
+    assert runner.worker_health("lore_demo")["working"] == "jira: 400 of 3000 items"
+    stuck = at + runner.WORKING_FOR_S * 1000 + runner.HEARTBEAT_GRACE_MS + 1
+    assert runner.worker_health("lore_demo", now_ms=stuck)["status"] == "stale"
+    runner.beat("lore_demo", healthy=True, pause_s=30)
+    assert "working" not in runner.worker_health("lore_demo")
 
 
 def test_the_heartbeat_says_whether_the_loop_is_alive(offline):
@@ -362,6 +513,7 @@ def test_a_dead_letter_keeps_its_item_and_retry_replays_it(empty_graph, monkeypa
         return answers(a, graph)
 
     monkeypatch.setattr(live, "ingest_artifact", ingest)
+    monkeypatch.setattr(live, "ingest_batch", one_by_one)
     out = runner.retry(empty_graph)
     assert [r["artifact_id"] for r in out["ingested"]] == [msg(1).id]
     assert out["failed"] == [{"id": f"dead:jira:{msg(2).id}", "why": "LiveError: still unknown"}]
@@ -370,6 +522,14 @@ def test_a_dead_letter_keeps_its_item_and_retry_replays_it(empty_graph, monkeypa
     assert [(r["source"], r["attempts"], r["error"]) for r in left] == [
         ("jira", 6, "LiveError: still unknown")
     ]
+
+    def busy(items, graph, workers=1):
+        raise db.LockBusy("the worker is writing")
+
+    monkeypatch.setattr(live, "ingest_batch", busy)
+    with pytest.raises(db.LockBusy):  # not the item's fault: its letter stays as it was
+        runner.retry(empty_graph)
+    assert runner.dead_letters(empty_graph) == left
 
 
 def test_a_first_sync_reaches_back_backfill_days_not_the_whole_history():
@@ -403,6 +563,32 @@ def test_a_backfill_is_a_dry_run_with_its_cost_until_told_to_spend(offline, monk
     assert "sync" not in dry and runner.load_state("lore_demo") == {}  # nothing touched
     spent = runner.backfill([fake], "lore_demo", days=90, spend=True)
     assert [r["id"] for r in spent["sync"]["ingested"]] == [msg(1).id, msg(2).id]
+
+
+def test_a_backfill_reaches_back_in_every_repository(offline, monkeypatch):
+    """D150: with several repositories the cursor moved under the tool's name, which none of
+    them reads, and the quote showed the last one's only: nothing older ever came in."""
+    monkeypatch.setattr(
+        live,
+        "estimate_extraction",
+        lambda arts, graph: {"expected_usd": 0.01 * len(arts), "worst_case_usd": 0.1 * len(arts)},
+    )
+    monkeypatch.setattr(live, "ingest_artifact", answers)
+    now, day = int(time.time() * 1000), 86_400_000
+    app, web = Fake("github", [Item(msg(1), now - 60 * day)]), Fake("github")
+    web.items = [Item(msg(2), now - 50 * day), Item(msg(3), now - day)]
+    for c, repo in ((app, "acme/app"), (web, "acme/web")):
+        runner.keyed(c, repo, ["acme/app", "acme/web"])
+    month = {"since_ms": now - 30 * day, "seen": {}}
+    runner.save_state("lore_demo", {"github:acme/app": dict(month), "github:acme/web": month})
+    assert [r["id"] for r in runner.sync([app, web], "lore_demo")["ingested"]] == [msg(3).id]
+    monkeypatch.setattr(live, "versions", lambda graph, ids: {msg(3).id: now - day})
+    out = runner.backfill([app, web], "lore_demo", days=90, spend=True)
+    counted = {k: (v["items"], v["already_in"]) for k, v in out["sources"].items()}
+    assert counted == {"github:acme/app": (1, 0), "github:acme/web": (2, 1)}
+    assert out["worst_case_usd"] == 0.2  # both repositories', and only what isn't in yet
+    assert {r["id"] for r in out["sync"]["ingested"]} == {msg(1).id, msg(2).id}
+    assert "github" not in runner.load_state("lore_demo")
 
 
 def test_estimating_an_extraction_calls_no_model(empty_graph, monkeypatch):

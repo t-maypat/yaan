@@ -3,10 +3,11 @@ read and write names a person, and viewer and approver come from that person, ne
 request body.
 
 Modes (`YAAN_AUTH`, default `auto` = `token` in org mode, `none` in the demo):
-- `none`: no principal. Demo only: "view as" is a labeled persona switch over synthetic data.
+- `none`: no principal. Demo only (org mode refuses it, D147): "view as" is a labeled persona
+  switch over synthetic data.
 - `token`: `Authorization: Bearer <token>`. `yaan token issue <person>` mints a token for a
   people.yaml entry and stores only its SHA-256 (data/tokens.json); `yaan token revoke` removes
-  a person's tokens.
+  a person's tokens, and so does taking them out of people.yaml (`still_listed`).
 - `header`: a single-sign-on proxy (oauth2-proxy, Cloudflare Access ...) in front of Yaan sets
   the user's email in `YAAN_AUTH_HEADER` and `X-Yaan-Proxy-Secret` to `YAAN_AUTH_PROXY_SECRET`.
   Without the secret, anyone who reached Yaan around the proxy could name themselves.
@@ -197,6 +198,7 @@ def _unb64(text: str) -> bytes:
 def open_session(token: str) -> tuple[str, str, int]:
     """Trade a valid token for (cookie value, person, max-age seconds)."""
     digest, entry = check_token(token)
+    still_listed(entry["person"])
     ends = now() + timedelta(days=SESSION_DAYS)
     if entry.get("expires"):
         ends = min(ends, datetime.fromisoformat(entry["expires"]))
@@ -238,13 +240,23 @@ def proxy_basic(authorization: str) -> tuple[str, bytes]:
     return user, password.encode("utf-8")
 
 
+def still_listed(person: str) -> str:
+    """`person`, or AuthError once people.yaml no longer lists them (org mode, D147): taking a
+    leaver out of the file ends their access, whether or not anyone revoked their tokens."""
+    from app import org
+
+    if org.active() and person not in org.roster():
+        raise AuthError("you are no longer listed in people.yaml: ask an admin")
+    return person
+
+
 def is_admin(person: str | None) -> bool:
     """May this principal run Yaan (D133)? Everyone with no sign-in (the demo); else only
     people.yaml entries with `admin: true`."""
     from app import org
 
     if mode() == "none":
-        return True
+        return not org.active()
     return bool(person) and bool(org.roster().get(person or "", {}).get("admin"))
 
 
@@ -258,15 +270,20 @@ def identify(headers: Any, cookies: Any = None) -> tuple[str | None, str | None]
     `header` (the sign-in proxy) or None in mode `none`."""
     m = mode()
     if m == "none":
+        if get_settings().yaan_data_mode == "org":  # no viewer would mean no filter at all
+            raise AuthError(
+                "YAAN_AUTH=none is for the demo: org mode holds a team's own data, so sign people "
+                "in with tokens (YAAN_AUTH=auto) or a sign-in proxy (YAAN_AUTH=header)"
+            )
         return None, None
     if m == "token":
         given = headers.get("authorization") or ""
         scheme, _, token = given.partition(" ")
         if scheme.lower() == "bearer" and token.strip():
-            return check_token(token)[1]["person"], "bearer"
+            return still_listed(check_token(token)[1]["person"]), "bearer"
         session = (cookies or {}).get(SESSION_COOKIE)
         if session:
-            return session_person(session), "cookie"
+            return still_listed(session_person(session)), "cookie"
         raise AuthError("sign in: send 'Authorization: Bearer <token>' (yaan token issue)")
     if m == "header":
         s = get_settings()
@@ -278,12 +295,14 @@ def identify(headers: Any, cookies: Any = None) -> tuple[str | None, str | None]
         ).encode("utf-8")
         basic_email, basic_secret = proxy_basic(headers.get("authorization") or "")
         secret = s.yaan_auth_proxy_secret.encode("utf-8")
-        if not (
-            hmac.compare_digest(sent, secret) or hmac.compare_digest(basic_secret, secret)
-        ):
+        by_header = hmac.compare_digest(sent, secret)
+        if not (by_header or hmac.compare_digest(basic_secret, secret)):
             raise AuthError("identity headers are accepted only from the sign-in proxy")
-        given = headers.get(s.yaan_auth_header.lower()) or basic_email
-        email = given.strip().casefold()
+        # Only the identity that came with the proof (D147). oauth2-proxy, which proves itself
+        # with Basic, neither sets X-Forwarded-Email nor strips a browser's own when it prefers
+        # the email as the user name: reading that header first let anyone sign in as anyone.
+        given = headers.get(s.yaan_auth_header.lower()) if by_header else basic_email
+        email = (given or "").strip().casefold()
         if not email:
             raise AuthError(f"the sign-in proxy sent no {s.yaan_auth_header} header")
         from app import org

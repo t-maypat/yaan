@@ -52,6 +52,10 @@ FalkorDB 6 is not Neo4j. The rules that matter most:
 
 `backend/tests/test_falkordb_contract.py` pins the engine behaviour these rules come from; if you find another quirk, add a contract test for it.
 
+## Reading the code
+
+Comments and docstrings give the reason for a choice, often with a number such as `D101` or `F9`. Those are entries in the maintainer's own decision log and reviews, which aren't published; the comment itself says what you need. In a pull request, write the reason and leave the numbers out.
+
 ## Code conventions
 
 - Python 3.11, FastAPI, Pydantic v2, the `falkordb` client, the `anthropic` SDK. No LangChain or LangGraph.

@@ -16,11 +16,12 @@ import re
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
 
 from pydantic import ValidationError
 
-from app import db, llm
+from app import db, llm, org
 from app.agent import access, tools, validator
 from app.agent.contract import SCHEMA, Answer
 from app.agent.graph_query import MAX_ATTEMPTS as GRAPH_QUERY_ATTEMPTS
@@ -29,6 +30,13 @@ from app.agent.prompts import repair_message, system_prompt, user_message
 MAX_TOOL_CALLS = 8
 MAX_TURNS = 12
 MAX_RESULT_CHARS = 60_000  # one tool result; product lists stay well under it
+# All of one answer's tool results together (D153). llm.py refuses a prompt past the size where the
+# model's price doubles, so five long results ended a question in an error, with every turn before
+# it paid for. What is left is measured as that guard measures it (`prompt_room`), and results are
+# cut to it, keeping ANSWER_RESERVE for the answer and its repair. Org mode only: no answer of the
+# demo or the evaluation came near, and their cached turns depend on the bytes.
+ANSWER_RESERVE = 40_000
+LEAST_ROOM = 2_000  # less than this left: no more tools, answer
 ARTIFACT_ID = re.compile(r"^(msg|mtg|chat|doc|pr|url):")
 TEXT_KEYS = ("text", "snippet", "title", "description", "url")
 
@@ -73,9 +81,15 @@ def call_tool(
             )
     product = given or scope.product_id
     if tool.needs_product and not product:
-        raise ToolError(f"{name} needs a product: resolve the product's name first")
+        product = tools.only_product(scope.graph)  # most teams have one (D151)
+    if tool.needs_product and not product:
+        try:
+            known = f", one of: {', '.join(sorted(tools.product_ids(scope.graph)))}"
+        except Exception:  # the graph can't list them: the advice stands without the list
+            known = ""
+        raise ToolError(f"{name} needs a product: pass product_id{known}")
     try:
-        return tool.run(args, tools.Scope(product, scope.as_of_ms, scope.graph, scope.reach))
+        return tool.run(args, replace(scope, product_id=product))
     except (tools.ToolInputError, ValueError) as e:  # e.g. rank's unknown metric
         raise ToolError(str(e)) from e
 
@@ -179,6 +193,29 @@ def fence(value: Any) -> Any:
     return value
 
 
+def prompt_room(system: str, specs: list[dict], messages: list[dict]) -> int:
+    """How many characters of tool results the next prompt can still take before llm.worst_case
+    refuses it, counted as llm.converse counts them."""
+    used = len(system) + len(json.dumps(messages)) + len(json.dumps(specs))
+    return int(llm.PROMPT_LIMIT_TOKENS * llm.CHARS_PER_TOKEN_WORST) - used - ANSWER_RESERVE
+
+
+def as_sent(content: str) -> int:
+    """What a text takes in the request: quotes and letters outside ASCII take more there."""
+    return len(json.dumps(content))
+
+
+def cut_to(content: str, room: int) -> str:
+    """The longest start of `content` that takes at most `room`."""
+    if as_sent(content) <= room:
+        return content
+    low, high = 0, min(len(content), room)
+    while low < high:
+        middle = (low + high + 1) // 2
+        low, high = (middle, high) if as_sent(content[:middle]) <= room else (low, middle - 1)
+    return content[:low]
+
+
 def run_tools(
     turn: llm.Turn,
     state: dict[str, Any],
@@ -191,8 +228,11 @@ def run_tools(
         entry: dict[str, Any] = {"tool": use["name"], "input": use["input"]}
         on_event("tool_call", {"tool": use["name"], "input": use["input"]})
         started = time.perf_counter()
+        room = state.get("room")  # None in the demo (above)
         if state["calls"] >= MAX_TOOL_CALLS:
             content, error = "Tool budget used up: answer now with the evidence you have.", True
+        elif room is not None and room < LEAST_ROOM:
+            content, error = "You have read all you can hold: answer now with that.", True
         elif use["name"] == "graph_query" and state["graph_query_errors"] >= GRAPH_QUERY_ATTEMPTS:
             content, error = "graph_query failed 3 times: answer with the other tools.", True
         else:
@@ -215,14 +255,19 @@ def run_tools(
                 if "cypher_run" in out:  # graph_query: the generated statement, as run
                     entry["cypher_text"] = out["cypher_run"]
                 content, error = json.dumps(fence(out), ensure_ascii=False, default=str), False
-                if len(content) > MAX_RESULT_CHARS:
-                    content = content[:MAX_RESULT_CHARS] + " … [result cut: narrow the request]"
+                cut = content[:MAX_RESULT_CHARS]
+                if room is not None:
+                    cut = cut_to(cut, room)
+                if len(cut) < len(content):
+                    content = cut + " … [result cut: narrow the request]"
             except (ToolError, db.QueryError) as e:  # shown to the model and kept in the trace
                 content, error = f"Error: {e}", True
                 entry["error"] = str(e)
                 if use["name"] == "graph_query":
                     state["graph_query_errors"] += 1
         entry["ms"] = round((time.perf_counter() - started) * 1000, 1)
+        if room is not None:
+            state["room"] = room - as_sent(content)
         state["trace"].append(entry)
         on_event("tool_result", {**entry, "chars": len(content)})
         results.append(
@@ -278,14 +323,19 @@ def answer(
     `payer` is the person the model calls are charged to (their daily budget in org mode,
     D124): the signed-in asker, whoever they answer as.
     """
+    product_id = product_id or tools.only_product(graph)
     names = list(toolset) if toolset else [t["name"] for t in tools.TOOL_SPECS]
     scoped = audience or (access.Access(viewer_id, graph) if viewer_id else None)
     if scoped:
         names = [n for n in names if n != "graph_query"]
+    if scoped and scoped.outsiders:  # the others name staff, roles and rankings (D147)
+        names = [n for n in names if n in tools.SEARCH_ONLY]
     specs = [tools.REGISTRY[n].spec for n in names]
     system = system_prompt(names)
     allowed = frozenset(names)
-    scope = tools.Scope(product_id, as_of_ms, graph, scoped.reach() if scoped else None)
+    scope = tools.Scope(product_id, as_of_ms, graph)
+    if scoped:
+        scope = replace(scope, reach=scoped.reach(), allowed=scoped.allowed)
     state: dict[str, Any] = {
         "calls": 0,
         "seen": set(),
@@ -325,6 +375,8 @@ def answer(
         if not turn.tool_uses:
             final = parse(turn)
             break
+        if org.active():
+            state["room"] = prompt_room(system, specs, messages)
         results = run_tools(turn, state, scope, on_event, allowed)
         messages.append({"role": "user", "content": results})
     if final is None:
@@ -350,7 +402,14 @@ def answer(
         near = set().union(*(state["related"].get(a, set()) for a in stray)) & state["seen"]
         load(near - cited)
         candidate, moved = validator.reattribute(candidate, state["related"], texts)
-        report = validator.check(candidate, state["seen"], texts, state["facts"], state["related"])
+        report = validator.check(
+            candidate,
+            state["seen"],
+            texts,
+            state["facts"],
+            state["related"],
+            strict=org.active(),
+        )
         return candidate, report, moved
 
     unvalidated = {"answer_markdown": final["answer_markdown"], "abstain": final["abstain"]}
@@ -424,7 +483,10 @@ def answer(
     on_event("citations", {"citations": out["citations"]})
     if on_event is not _quiet:
         ids = sorted({c["artifact_id"] for c in out["citations"]})
-        on_event("subgraph", evidence_subgraph(ids, graph))
+        around = evidence_subgraph(ids, graph)
+        if scoped:  # a fresh read of the graph: what it reaches may be hidden from them (D147)
+            around = scoped.redact(around)[0]
+        on_event("subgraph", around)
     return out
 
 

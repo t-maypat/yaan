@@ -41,6 +41,7 @@ FIELDS = (
     "speaker",
     "start",
     "end",
+    "ticket",  # a tracker's own event: the ticket it is about, "jira:OPS-101" (D148)
 )
 READ_CAP = 200_000  # events in one product
 RESOLVED = ("res_issue", "res_how", "res_v")  # the last pass's resolution, stored on it (D129)
