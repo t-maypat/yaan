@@ -215,7 +215,7 @@
         <li class="step is-active" data-step="0">
           <span class="step-n">1</span>
           <h3>Connect</h3>
-          <p>Slack, GitHub, Jira and Notion stream in. Every message, PR, ticket and page goes through the same pipeline.</p>
+          <p>Slack messages arrive live; GitHub, Jira and Notion are read every 30 seconds. Every message, PR, ticket and page goes through the same pipeline.</p>
           <div class="stage-inline" data-inline="0"></div>
         </li>
         <li class="step" data-step="1">
@@ -263,7 +263,7 @@
             <span class="rm-head" id="rmHead"><b>now</b></span>
           </div>
           <div class="rm-card" id="rmCard" aria-live="polite"></div>
-          <p class="rm-foot">Nothing is deleted. A new fact closes the old one’s window and both stay in the graph, so “what was true on 25 Feb?” is one lookup.</p>
+          <p class="rm-foot">A new fact doesn’t overwrite the old one. It closes the old one’s window and both stay in the graph, so “what was true on 25 Feb?” is one lookup.</p>
         </div>
 
         <!-- Scene 3: act. The alert reaches the AI tool the team already uses; each client in its own look. -->
@@ -410,7 +410,7 @@
   <div class="wrap">
     <div class="sh-head">
       <h2>Open source. Self&#8209;hosted. Yours.</h2>
-      <p class="sec-lede">Yaan runs on your own servers. Your company’s knowledge stays inside your network, and every line of code that touches it is open to read: all 260 graph queries are plain files, each with a test. Licensed under Apache-2.0.</p>
+      <p class="sec-lede">Yaan runs on your own servers. Your company’s knowledge stays inside your network, and every line of code that touches it is open to read: all 260 graph queries are plain files, each run by the test suite. Licensed under Apache-2.0.</p>
       <div class="sh-ctas">
           <a class="btn btn-ink" href="docs.html">Read the self-hosting guide</a>
           <a class="btn btn-line" href="https://github.com/t-maypat/yaan" target="_blank" rel="noopener"><span class="glyph" style="--icon:url(assets/icons/color/github.svg);--icon-d:url(assets/icons/color/github-d.svg)"></span>Read the source</a>
@@ -419,11 +419,11 @@
 
     <div class="sh-body">
       <div class="pts" id="pts">
-        <div class="pt-rail" role="group" aria-label="Show a point"><button type="button" class="pt-dot" aria-label="Your data stays inside"><i></i></button><button type="button" class="pt-dot" aria-label="Nothing open to the internet"><i></i></button><button type="button" class="pt-dot" aria-label="AI can read, never write"><i></i></button><button type="button" class="pt-dot" aria-label="Costs you control"><i></i></button><button type="button" class="pt-dot" aria-label="Readable and portable"><i></i></button></div>
+        <div class="pt-rail" role="group" aria-label="Show a point"><button type="button" class="pt-dot" aria-label="Your data stays inside"><i></i></button><button type="button" class="pt-dot" aria-label="Nothing open to the internet"><i></i></button><button type="button" class="pt-dot" aria-label="AI can’t act on its own"><i></i></button><button type="button" class="pt-dot" aria-label="Costs you control"><i></i></button><button type="button" class="pt-dot" aria-label="Readable and portable"><i></i></button></div>
         <ol class="pt-list">
-          <li class="pt" data-part="net"><h3>Your data stays inside</h3><p>Messages, pull requests and tickets land in a graph on your own disk. Nothing leaves except calls to the AI model you pick.</p></li>
-          <li class="pt" data-part="core"><h3>Nothing open to the internet</h3><p>Yaan and its database listen only inside your network, and every tool is reached over an outgoing connection. No open ports, no public URL.</p></li>
-          <li class="pt" data-part="cli"><h3>AI can read, never write</h3><p>Generated queries run as a read-only database user with a time limit, and a person approves every action before it posts.</p></li>
+          <li class="pt" data-part="net"><h3>Your data stays inside</h3><p>Messages, pull requests and tickets land in a graph on your own disk. What leaves is calls to the AI model you pick, and the comments and messages you approve.</p></li>
+          <li class="pt" data-part="core"><h3>Nothing open to the internet</h3><p>Yaan and its database listen only inside your network, and every tool is reached over an outgoing connection. It needs no open port and no public URL.</p></li>
+          <li class="pt" data-part="cli"><h3>AI can’t act on its own</h3><p>Queries the AI writes run as a read-only database user with a time limit, and a person approves every action before it posts.</p></li>
           <li class="pt" data-part="api"><h3>Costs you control</h3><p>Your own Anthropic key under a hard daily cap, or your team’s Claude, Codex or Cursor subscription over MCP. Graph lookups are free.</p></li>
           <li class="pt" data-part="fk"><h3>Readable and portable</h3><p>Standard Cypher on FalkorDB, every query a file you can read. Export the whole graph to plain JSON lines with <code>yaan export</code> and load it into anything.</p></li>
         </ol>
@@ -598,7 +598,7 @@
         </button>
         <button role="tab" class="tour-tab" id="tt3" aria-controls="tp" aria-selected="false" data-i="3">
           <span class="tt-title">Catches contradictions</span>
-          <span class="tt-line">A customer re-reports a “fixed” bug and Yaan flags the regression, who it affects and what to do, in about 2 seconds.</span>
+          <span class="tt-line">A customer re-reports a “fixed” bug and Yaan flags the regression, who it affects and what to do, within seconds.</span>
           <span class="tt-progress"><i></i></span>
         </button>
         <button role="tab" class="tour-tab" id="tt4" aria-controls="tp" aria-selected="false" data-i="4">

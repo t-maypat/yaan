@@ -17,7 +17,7 @@ Import the repo, set **Root Directory** to `site`, framework preset **Other**, n
 The repo is https://github.com/t-maypat/yaan. The self-hosting guide (`docs.html`, step 4) loads the demo graph from the repo's latest release, so the release must carry `lore-snapshot.tar.gz` (from `snapshots/`).
 
 ## Protecting a public deployment
-The site is static, so a swarm can only use bandwidth (Vercel's DDoS mitigation covers it; turn on Attack Challenge Mode in the Vercel firewall if needed). The **app's API** is what costs money. On a public URL set `YAAN_LLM_CACHE_ONLY=1` (answers replay from the cache, never call the API), keep the per-IP, global and concurrency limits on (`.env.example`, D081), and set `FORWARDED_ALLOW_IPS` behind a proxy.
+The site is static, so a swarm can only use bandwidth (Vercel's DDoS mitigation covers it; turn on Attack Challenge Mode in the Vercel firewall if needed). The **app's API** is what costs money. On a public URL set `YAAN_LLM_CACHE_ONLY=1` (answers replay from the cache, never call the API), keep the per-IP, global and concurrency limits on (`.env.example`), and set `FORWARDED_ALLOW_IPS` behind a proxy.
 
 ## What's real on the page
 - The hero console replays three answers built from Yaan's actual tool output (`decision_lineage`, `rank`, `who_knows`) on HERB's synthetic ExplainabilityForce product. Every quote is verbatim from the artifact named next to it. The tool times are the measured p50 per tool from `eval/report.md`.
